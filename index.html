@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Into the 4004</title>
+  <meta name="claude:search" content="Explorador 3D interativo do microprocessador Intel 4004, com zoom contínuo: começa no encapsulamento cerâmico DIP-16 e permite aproximar até a pastilha, os blocos funcionais, as portas lógicas e os transistores individuais. Mostra camadas de difusão, polissilício, contatos e alumínio em 3D, com árvore de navegação, busca, minimapa e painel de informações sobre cada elemento." />
+  <meta name="description" content="Explorador 3D com zoom contínuo do Intel 4004, construído sobre as máscaras originais de fabricação: do encapsulamento DIP-16 à pastilha, aos blocos funcionais, às portas lógicas e a cada um dos 2.308 transistores, com o esquema elétrico extraído das máscaras." />
+  <meta name="theme-color" content="#07090f" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:title" content="Into the 4004 — explorador 3D do processador Intel 4004" />
+  <meta property="og:description" content="Zoom contínuo do encapsulamento até cada transistor do primeiro microprocessador comercial, sobre as máscaras originais de fabricação." />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    { "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+    } }
+  </script>
+  <script>
+    // Mostra no lugar do "Carregando…" o que impediu o aplicativo de começar: navegador sem
+    // WebGL, arquivo que não carregou ou erro de script. A primeira mensagem vale; depois que o
+    // aplicativo está pronto (window.appReady), os erros não mexem mais na tela.
+    window.showLoadError = function (msg) {
+      if (window.appReady || window.loadErrorShown) return;
+      window.loadErrorShown = true;
+      var box = document.getElementById('loading');
+      if (!box) return;
+      if (location.protocol === 'file:')
+        msg = 'Esta página precisa ser aberta por um servidor HTTP, não direto do disco. Use iniciar.bat (Windows), iniciar.command (macOS) ou iniciar.sh (Linux).';
+      var text = document.getElementById('loadText');
+      if (!text) { box.textContent = ''; text = box.appendChild(document.createElement('div')); }
+      text.textContent = msg;
+      var again = document.createElement('button');
+      again.className = 'reload'; again.textContent = 'Recarregar';
+      again.onclick = function () { location.reload(); };
+      text.appendChild(document.createElement('br'));
+      text.appendChild(again);
+      box.classList.add('error');
+    };
+    window.addEventListener('error', function (e) {
+      showLoadError('Não foi possível iniciar o aplicativo' + (e.message ? ' (' + e.message + ')' : '') + '. Recarregue a página; se o erro continuar, tente um Chrome, Edge, Firefox ou Safari atualizado.');
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      var r = e.reason;
+      showLoadError('Não foi possível iniciar o aplicativo' + (r && r.message ? ' (' + r.message + ')' : '') + '. Recarregue a página; se o erro continuar, tente um Chrome, Edge, Firefox ou Safari atualizado.');
+    });
+  </script>
+</head>
+<body>
+  <div id="viewport"></div>
+  <div id="labels"></div>
+
+  <div id="schematic" hidden>
+    <canvas id="schcanvas"></canvas>
+    <div id="schbar">
+      <div id="schScope" class="seg" title="Circuito inteiro ou só a vizinhança da seleção (tecla V)">
+        <button data-s="all" class="on">Circuito inteiro</button><button data-s="nb">Vizinhança</button>
+      </div>
+      <div id="schLevel" class="seg" title="Nível de abstração (tecla L)">
+        <button data-l="trans" class="on">Transistores</button><button data-l="logic">Portas lógicas</button>
+      </div>
+      <label title="Sinais com muitas ligações (clocks, temporização) aparecem como rótulos; marque para desenhar todos os fios"><input type="checkbox" id="schAll" /> Todos os fios</label>
+      <label title="Apaga tudo o que não está ligado à seleção"><input type="checkbox" id="schFocus" /> Foco na seleção</label>
+      <label><input type="checkbox" id="schPaper" checked /> Papel</label>
+      <button id="schFit" class="btn">Ajustar</button>
+      <div id="schhint" hidden></div>
+    </div>
+    <div id="schtip"></div>
+    <div id="schlegend">
+      <b>Legenda</b>
+      <svg viewBox="0 0 40 40"><path d="M2 20h9.5M15.5 11v18M19.2 9v6M19.2 17v6M19.2 25v6M19.2 13h8v-11M19.2 27h8v11" /><circle cx="13" cy="20" r="1.8" /></svg><span>Transistor pMOS (porta à esquerda)</span>
+      <svg viewBox="0 0 40 40"><path d="M20 2v6l4.4 3.7-8.8 3.7 8.8 3.7-8.8 3.7 8.8 3.7-8.8 3.7 4.4 3.7v6" /></svg><span>Carga (porta em VDD)</span>
+      <svg viewBox="0 0 40 40"><path d="M20 2v15.6M12 17.6h16M12 22.4h16M20 22.4V38" /></svg><span>Capacitor de bootstrap</span>
+      <svg viewBox="0 0 40 40"><path d="M7 30 L26 20 L7 10Z M2 20h5 M30 20h8" /><circle cx="28" cy="20" r="2" /></svg><span>NOT · NOR · AOI (nível lógico)</span>
+      <svg viewBox="0 0 40 40" class="pw"><path d="M20 30V14M12 14h16" /></svg><span>VDD (−15 V)</span>
+      <svg viewBox="0 0 40 40" class="pw"><path d="M20 8v14M12 22h16M15 25h10M18 28h4" /></svg><span>VSS (pad "G")</span>
+      <svg viewBox="0 0 40 40" class="fl"><path d="M8 20h17" /><circle cx="28" cy="20" r="3" /></svg><span>Sinal global (rótulo)</span>
+      <svg viewBox="0 0 40 40" class="wr"><path d="M4 20h32M20 6v28" /><circle cx="20" cy="20" r="2.6" /></svg><span>Fio · junção</span>
+    </div>
+  </div>
+
+  <header id="topbar">
+    <div class="brand"><span class="chipicon"></span><b>Into the 4004</b><span class="sub">Explorador 3D</span></div>
+    <nav id="crumbs"></nav>
+    <div id="viewsw" class="seg" title="Alternar entre a pastilha em 3D e o esquema elétrico (tecla E)">
+      <button data-v="3d" class="on">3D</button><button data-v="sch">Esquema</button>
+    </div>
+    <button id="srcBtn" class="srcbtn" title="Origem dos dados e bibliografia">Dados e fontes</button>
+    <div class="search">
+      <input id="search" type="search" placeholder="Buscar: ULA, R7, pino 9, pilha, decodificador…" autocomplete="off" />
+      <ul id="results"></ul>
+    </div>
+  </header>
+
+  <aside id="left" class="panel">
+    <section>
+      <h3>Navegação</h3>
+      <div id="tree"></div>
+    </section>
+    <section id="layersSec">
+      <h3>Camadas</h3>
+      <div id="layers"></div>
+      <label class="slider">Exagero vertical <span id="exVal">8×</span>
+        <input id="exag" type="range" min="1" max="25" step="1" value="8" />
+      </label>
+    </section>
+  </aside>
+
+  <aside id="right" class="panel">
+    <div id="info"></div>
+  </aside>
+
+  <div id="sources" hidden role="dialog" aria-modal="true" aria-labelledby="sourcesTitle">
+    <div class="sbox">
+      <button class="sclose" title="Fechar (Esc)" aria-label="Fechar">×</button>
+      <h2 id="sourcesTitle">Dados e fontes · Into the 4004</h2>
+      <h3>Origem dos dados</h3>
+      <table><thead><tr><th>Dado</th><th>Origem</th><th>Como entrou no projeto</th><th>Onde é usado</th></tr></thead><tbody>
+      <tr><td>Máscaras de fabricação: 5 camadas (difusão, polissilício, alumínio, vias, contatos enterrados), 1968 × 2706 px, ~1,5 µm/px</td><td>Pacote <code>i400x_analyzer_20210324.zip</code> do analisador de Lajos Kintli, publicado em 4004.com (Tim McNerney, Lajos Kintli). Máscaras © Intel Corporation</td><td><code>tools/import-masks.ps1</code> baixa o pacote e lê os BMPs; <code>tools/MaskImporter.cs</code> converte em retângulos → <code>data/masks.json</code></td><td>Geometria 3D da pastilha, minimapa, seleção</td></tr>
+      <tr><td>Netlist (1.100 nós, 2.308 dispositivos)</td><td>Extraída por este projeto das mesmas máscaras</td><td><code>tools/MaskImporter.cs</code> → <code>data/netlist.json</code></td><td>Conectividade, portas lógicas, esquema elétrico</td></tr>
+      <tr><td>Contagem de referência: 1.807 transistores + 427 cargas + 66 capacitores + 8 ESD = 2.308</td><td>Netlist de Lajos Kintli, 4004.com</td><td>Comparada à mão com a extração</td><td>Só para validar a netlist extraída</td></tr>
+      <tr><td>Rótulos dos pads (T, C, S, G, φ1, φ2, D0–D3, R0–R3, RM, V)</td><td>Gravados no próprio metal das máscaras</td><td>Lidos nas máscaras</td><td>Identificação dos pads e dos nós de alimentação</td></tr>
+      <tr><td>Pinagem do DIP-16, sinais, estados A1…X3, 46 instruções, clock, alimentação, processo, projetistas</td><td>Wikipedia ("Intel 4004") e materiais de 4004.com</td><td>Escritos à mão em <code>js/data4004.js</code></td><td>Painel de informações, busca, rótulos</td></tr>
+      <tr><td>Posição dos registradores de índice</td><td>The Chip Letter ("The Strangeness of the Intel 4004")</td><td><code>js/data4004.js</code> (posição documentada)</td><td>Mapa de blocos</td></tr>
+      <tr><td>Pilha de endereços (PC0–PC3 × 12 bits)</td><td>Estrutura regular nas máscaras, confirmada pelo esquemático de 4004.com</td><td><code>js/data4004.js</code> (identificada)</td><td>Mapa de blocos</td></tr>
+      <tr><td>Demais blocos funcionais</td><td>Inferidos pela posição relativa no esquemático de 4004.com e pela estrutura visível nas máscaras</td><td><code>js/data4004.js</code> (fronteira aproximada)</td><td>Mapa de blocos</td></tr>
+      <tr><td>Encapsulamento DIP cerâmico e fios de ligação</td><td>Modelo ilustrativo com as dimensões padrão do DIP-16 (passo 2,54 mm, fileiras a 7,62 mm)</td><td><code>js/package.js</code></td><td>Cena 3D do encapsulamento</td></tr>
+      </tbody></table>
+      <p><b>Interpretações deste projeto, sem fonte externa:</b> a classificação dos dispositivos pela conectividade (chaveamento, carga, pull-up, passagem, capacitor, ESD), o reconhecimento das portas lógicas e das suas expressões (NOT, NOR, AOI), o W/L estimado, as alturas aproximadas das camadas e o desenho do esquema elétrico.</p>
+      <p><b>Software:</b> Three.js r160 (MIT), incluído em <code>vendor/three/</code>.</p>
+      <h3>Bibliografia</h3>
+      <ul><li>McNerney, T.; Kintli, L. <i>Complete artwork, schematics and simulator for the Intel MCS-4 (4004 family)</i>. <i>The Intel 4004 Microprocessor</i>, 4004.com. <a href="https://www.4004.com/research/mcs4/" target="_blank" rel="noopener">https://www.4004.com/research/mcs4/</a> (licença <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noopener">CC BY-NC-SA 3.0</a>)</li><li>Intel Corporation. <i>License of Intel Corporation's 4004 microprocessor historical material</i> (licença Creative Commons de uso não comercial). Cópia em <code>data/LICENSE-masks.txt</code>.</li><li>Wikipedia. <i>Intel 4004</i>. <a href="https://en.wikipedia.org/wiki/Intel_4004" target="_blank" rel="noopener">https://en.wikipedia.org/wiki/Intel_4004</a></li><li>The Chip Letter. <i>The Strangeness of the Intel 4004</i>. <a href="https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004" target="_blank" rel="noopener">https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004</a></li></ul>
+    </div>
+  </div><!-- /sources -->
+
+  <footer id="credits">
+    <div>Máscaras do 4004: © Intel Corporation, <a href="data/LICENSE-masks.txt" target="_blank" rel="noopener">licença Creative Commons de uso não comercial</a></div>
+    <div>Imagens e analisador: T. McNerney e L. Kintli, <a href="https://www.4004.com/research/mcs4/" target="_blank" rel="noopener">4004.com</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noopener">CC BY-NC-SA 3.0</a></div>
+    <div>Dados derivados (data/masks.json, data/netlist.json): CC BY-NC-SA 3.0</div>
+    <div>Projeto independente, sem fins comerciais, não afiliado nem endossado pela Intel</div>
+    <div>"Intel" é marca da Intel Corporation</div>
+    <div>Código: <a href="LICENSE.txt" target="_blank" rel="noopener">licença MIT</a></div>
+    <div class="author">Desenvolvido por <a href="https://github.com/userhardt" target="_blank" rel="noopener">Daniel Hardt Lima</a> • Coautoria: Claude Opus 5.5</div>
+  </footer>
+
+  <div id="hud">
+    <div id="scalebar"><div class="bar"></div><span></span></div>
+    <div id="readout"></div>
+  </div>
+  <canvas id="minimap" width="240" height="180" title="Clique para voar até o ponto"></canvas>
+
+  <div id="help">
+    <b>Controles</b>
+    <span>Arrastar (botão esq.)</span><i>mover</i>
+    <span>Arrastar (botão dir.) / Ctrl+arrastar</span><i>girar / inclinar</i>
+    <span>Roda do mouse</span><i>zoom no cursor</i>
+    <span>Clique</span><i>selecionar</i>
+    <span>Duplo clique</span><i>voar até</i>
+    <span>Teclas + / −</span><i>zoom</i>
+    <span>Tecla R</span><i>vista inicial</i>
+    <span>Tecla T</span><i>vista de cima</i>
+    <span>Tecla E</span><i>esquema elétrico</i>
+  </div>
+  <div id="loading">Carregando as máscaras originais do 4004…</div>
+
+  <script type="module" src="js/main.js" onerror="showLoadError('Não foi possível carregar os scripts do aplicativo. Verifique a conexão e recarregue a página.')"></script>
+  <script id="sourcesJs">
+    (() => {
+      const box = document.getElementById('sources');
+      const open = () => { box.hidden = false; box.querySelector('.sbox').scrollTop = 0; };
+      const close = () => { box.hidden = true; };
+      document.getElementById('srcBtn').addEventListener('click', open);
+      box.addEventListener('click', (e) => { if (e.target === box || e.target.closest('.sclose')) close(); });
+      // com o painel aberto, as teclas não chegam ao aplicativo
+      window.addEventListener('keydown', (e) => {
+        if (box.hidden) return;
+        if (e.key === 'Escape') close();
+        e.stopImmediatePropagation();
+      }, true);
+    })();
+  </script>
+</body>
+</html>

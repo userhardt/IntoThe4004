@@ -1,0 +1,1017 @@
+// =====================================================================
+//  Into the 4004: explorador 3D do processador, com zoom contínuo
+//  Geometria e netlist extraídas das máscaras originais (4004.com).
+// =====================================================================
+import * as THREE from 'three';
+import { MapControls } from 'three/addons/controls/MapControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { CHIP, PINS, BLOCKS, BLOCK_BY_ID, STATES, INSTRUCTIONS, SOURCES, pxToX, pxToZ } from './data4004.js';
+import { loadMasks } from './masks.js';
+import { buildPackage, buildBondWires } from './package.js';
+import { createSchematic } from './schematic.js';
+
+const loadingEl = document.getElementById('loading');
+// window.showLoadError vem do index.html: troca o "Carregando…" pela mensagem e um botão de recarregar.
+const NO_WEBGL = 'Este navegador ou computador não oferece WebGL, necessário para a visualização 3D. '
+  + 'Tente um Chrome, Edge, Firefox ou Safari atualizado e verifique se a aceleração por hardware está ligada.';
+function fail(msg, err) { window.showLoadError?.(msg); throw err ?? new Error(msg); }
+
+// Confere o WebGL antes de baixar 1,6 MB de dados que não poderiam ser mostrados.
+{
+  const c = document.createElement('canvas');
+  let gl = null;
+  try { gl = c.getContext('webgl2') || c.getContext('webgl'); } catch { /* sem WebGL */ }
+  if (!gl) fail(NO_WEBGL);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+}
+
+let M;
+try {
+  M = await loadMasks((bytes) => { loadingEl.textContent = `Carregando as máscaras originais do 4004… ${(bytes / 1048576).toFixed(1).replace('.', ',')} MB`; });
+} catch (err) {
+  fail(`Não foi possível carregar as máscaras do 4004 (${err.message}). Verifique a conexão e recarregue a página.`, err);
+}
+loadingEl.textContent = 'Montando a cena…';
+const { layers: LYR, nets: NETS, devices: DEV, cells: CELLS, pads: PADS } = M;
+const HX = CHIP.dieW / 2, HZ = CHIP.dieH / 2;
+
+// Pilha de camadas (alturas reais aproximadas em µm; a cena aplica exagero vertical)
+const LAYERS = {
+  diff:    { name: 'Difusão p+',        y0: 0.0, y1: 0.45, color: 0x8f9b3a },
+  gate:    { name: 'Canal (porta)',     y0: 0.0, y1: 0.5,  color: 0x5c6b22 },
+  poly:    { name: 'Polissilício',      y0: 0.75, y1: 1.35, color: 0xbf4a2a },
+  buried:  { name: 'Contato enterrado', y0: 0.3, y1: 1.42, color: 0x4a1208 },
+  contact: { name: 'Contatos (vias)',   y0: 0.3, y1: 2.93, color: 0x5d6270 },
+  metal:   { name: 'Alumínio',          y0: 1.9, y1: 2.9,  color: 0xd5d9e0 },
+};
+
+// índice espacial (grade de 200 µm) para portas e dispositivos
+const GRID = 200;
+const grid = new Map();
+const gkey = (i, j) => i * 10007 + j;
+function gridAdd(kind, obj, r) {
+  for (let i = Math.floor(r[0] / GRID); i <= Math.floor(r[2] / GRID); i++)
+    for (let j = Math.floor(r[1] / GRID); j <= Math.floor(r[3] / GRID); j++) {
+      const k = gkey(i, j);
+      if (!grid.has(k)) grid.set(k, { cells: [], devs: [] });
+      grid.get(k)[kind].push(obj);
+    }
+}
+CELLS.forEach((c) => gridAdd('cells', c, c.rect));
+DEV.forEach((d) => gridAdd('devs', d, d.rect));
+function near(kind, x, z, rad) {
+  const out = new Set();
+  for (let i = Math.floor((x - rad) / GRID); i <= Math.floor((x + rad) / GRID); i++)
+    for (let j = Math.floor((z - rad) / GRID); j <= Math.floor((z + rad) / GRID); j++) {
+      const g = grid.get(gkey(i, j));
+      if (g) for (const o of g[kind]) out.add(o);
+    }
+  return [...out];
+}
+const inRect = (r, x, z, m = 0) => x >= r[0] - m && x <= r[2] + m && z >= r[1] - m && z <= r[3] + m;
+
+// ---------------------------------------------------------------------
+//  Renderizador, cena, câmera, controles
+// ---------------------------------------------------------------------
+const container = document.getElementById('viewport');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, logarithmicDepthBuffer: true });
+} catch (err) {
+  fail(NO_WEBGL, err);
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2030, 0.55));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(-0.6, 1.0, -0.45);
+scene.add(sun);
+
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.5, 600000);
+const controls = new MapControls(camera, renderer.domElement);
+controls.zoomToCursor = true;
+controls.enableDamping = true;
+controls.dampingFactor = 0.12;
+controls.minDistance = 12;
+controls.maxDistance = 90000;
+controls.maxPolarAngle = 1.42;
+controls.zoomSpeed = 1.3;
+controls.screenSpacePanning = false;
+const HOME = { target: new THREE.Vector3(0, 0, 0), dist: 34000, polar: 0.92, azim: 0.42 };
+function placeCamera(target, dist, polar, azim) {
+  controls.target.copy(target);
+  camera.position.copy(target).add(new THREE.Vector3().setFromSphericalCoords(dist, polar, azim));
+  camera.lookAt(target);
+  controls.update();
+}
+placeCamera(HOME.target, HOME.dist, HOME.polar, HOME.azim);
+
+// ---------------------------------------------------------------------
+//  Geometria da pastilha: um InstancedMesh por camada de máscara
+// ---------------------------------------------------------------------
+let EX = 8; // exagero vertical
+const dieGroup = new THREE.Group();
+scene.add(dieGroup);
+const layerGroup = new THREE.Group();
+layerGroup.scale.y = EX;
+dieGroup.add(layerGroup);
+const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+const topY = () => LAYERS.metal.y1 * EX;
+
+const side = new THREE.MeshStandardMaterial({ color: 0x2a2836, roughness: 0.8 });
+const substrate = new THREE.Mesh(new THREE.BoxGeometry(CHIP.dieW, CHIP.dieThickness, CHIP.dieH),
+  [side, side, new THREE.MeshStandardMaterial({ color: 0x3b3552, roughness: 0.55, metalness: 0.15 }), side, side, side]);
+substrate.position.y = -CHIP.dieThickness / 2;
+dieGroup.add(substrate);
+
+const MATS = {
+  diff: new THREE.MeshStandardMaterial({ color: LAYERS.diff.color, roughness: 0.7, metalness: 0.05 }),
+  gate: new THREE.MeshStandardMaterial({ color: LAYERS.gate.color, roughness: 0.7, metalness: 0.05 }),
+  poly: new THREE.MeshStandardMaterial({ color: LAYERS.poly.color, roughness: 0.45, metalness: 0.15 }),
+  buried: new THREE.MeshStandardMaterial({ color: LAYERS.buried.color, roughness: 0.6 }),
+  contact: new THREE.MeshStandardMaterial({ color: LAYERS.contact.color, roughness: 0.9 }),
+  metal: new THREE.MeshStandardMaterial({ color: LAYERS.metal.color, roughness: 0.3, metalness: 0.85 }),
+};
+const _m = new THREE.Matrix4();
+const S = CHIP.dieW / M.width; // µm por pixel
+function instancedPx(arr, y0, y1, mat) {
+  const n = arr.length / 5;
+  const mesh = new THREE.InstancedMesh(unitBox, mat, n);
+  for (let i = 0, k = 0; i < n; i++, k += 5) {
+    const x0 = pxToX(arr[k]), z0 = pxToZ(arr[k + 1]), x1 = pxToX(arr[k + 2]), z1 = pxToZ(arr[k + 3]);
+    _m.makeScale(x1 - x0, y1 - y0, z1 - z0);
+    _m.setPosition((x0 + x1) / 2, y0, (z0 + z1) / 2);
+    mesh.setMatrixAt(i, _m);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  mesh.userData.arr = arr;
+  return mesh;
+}
+const layerMeshes = {};
+for (const k of ['diff', 'gate', 'poly', 'buried', 'contact', 'metal']) {
+  layerMeshes[k] = instancedPx(LYR[k], LAYERS[k].y0, LAYERS[k].y1, MATS[k]);
+  layerMeshes[k].userData.layer = k;
+  layerGroup.add(layerMeshes[k]);
+}
+// malha invisível de seleção de dispositivos: canais com a altura até o topo do poly
+const devPick = instancedPx(LYR.gate, 0, LAYERS.poly.y1 + 0.08, new THREE.MeshBasicMaterial({ visible: false }));
+devPick.userData.layer = 'device';
+layerGroup.add(devPick);
+
+const glass = new THREE.Mesh(new THREE.BoxGeometry(CHIP.dieW - 30, 1.2, CHIP.dieH - 30).translate(0, 0.6, 0),
+  new THREE.MeshStandardMaterial({ color: 0x9fc4ff, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.1, depthWrite: false }));
+glass.position.y = LAYERS.metal.y1;
+glass.visible = false;
+layerGroup.add(glass);
+
+// mapa de blocos
+const overlay = new THREE.Group();
+layerGroup.add(overlay);
+const overlayMats = [];
+for (const b of BLOCKS) {
+  const mat = new THREE.MeshBasicMaterial({ color: b.color, transparent: true, opacity: 0.4, depthWrite: false, depthTest: false });
+  const lmat = new THREE.LineBasicMaterial({ color: b.color, transparent: true, opacity: 0.9, depthTest: false });
+  for (const [x0, z0, x1, z1] of b.rects) {
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat);
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.set((x0 + x1) / 2, LAYERS.metal.y1 + 0.4, (z0 + z1) / 2);
+    plane.renderOrder = 2;
+    overlay.add(plane);
+    const pts = [[x0, z0], [x1, z0], [x1, z1], [x0, z1], [x0, z0]].map(([x, z]) => new THREE.Vector3(x, LAYERS.metal.y1 + 0.5, z));
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lmat);
+    line.renderOrder = 3;
+    overlay.add(line);
+  }
+  overlayMats.push({ fill: mat, line: lmat, block: b });
+}
+
+// ---------------------------------------------------------------------
+//  Destaques (seleção, nós, hover)
+// ---------------------------------------------------------------------
+const hlGroup = new THREE.Group();
+layerGroup.add(hlGroup);
+const HL = {
+  sel: new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.75, depthTest: false }),
+  gateNet: new THREE.MeshBasicMaterial({ color: 0xff6a3d, transparent: true, opacity: 0.45, depthTest: false }),
+  termNet: new THREE.MeshBasicMaterial({ color: 0x3dd6ff, transparent: true, opacity: 0.45, depthTest: false }),
+  net: new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.55, depthTest: false }),
+};
+const hovMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthTest: false });
+const hoverBox = new THREE.Mesh(unitBox, hovMat);
+hoverBox.visible = false; hoverBox.renderOrder = 9;
+const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)),
+  new THREE.LineBasicMaterial({ color: 0xffd34d, depthTest: false, transparent: true }));
+outline.visible = false; outline.renderOrder = 11;
+layerGroup.add(hoverBox, outline);
+function boxTo(obj, r, y0, y1) {
+  obj.position.set((r[0] + r[2]) / 2, y0, (r[1] + r[3]) / 2);
+  obj.scale.set(Math.max(0.5, r[2] - r[0]), y1 - y0, Math.max(0.5, r[3] - r[1]));
+}
+function clearHighlights() {
+  for (const c of [...hlGroup.children]) { hlGroup.remove(c); c.dispose?.(); }
+}
+// destaca todos os retângulos cujo dono pertence ao conjunto, nas camadas pedidas
+function highlight(layerKeys, owners, mat, order) {
+  const rects = [];
+  for (const k of layerKeys) {
+    const a = LYR[k];
+    const ly = LAYERS[k];
+    for (let i = 0; i < a.length; i += 5) if (owners.has(a[i + 4])) rects.push([a[i], a[i + 1], a[i + 2], a[i + 3], ly.y0, ly.y1 + 0.05]);
+  }
+  if (!rects.length) return;
+  const mesh = new THREE.InstancedMesh(unitBox, mat, rects.length);
+  rects.forEach(([u0, v0, u1, v1, y0, y1], i) => {
+    const x0 = pxToX(u0), z0 = pxToZ(v0), x1 = pxToX(u1), z1 = pxToZ(v1);
+    _m.makeScale(x1 - x0 + 0.6, y1 - y0, z1 - z0 + 0.6);
+    _m.setPosition((x0 + x1) / 2, y0, (z0 + z1) / 2);
+    mesh.setMatrixAt(i, _m);
+  });
+  mesh.renderOrder = order;
+  mesh.frustumCulled = false;
+  hlGroup.add(mesh);
+}
+const NET_LAYERS = ['metal', 'poly', 'diff', 'contact', 'buried'];
+const isPower = (n) => n === M.VDD || n === M.VSS;
+
+// ---------------------------------------------------------------------
+//  Encapsulamento e fios de ligação
+// ---------------------------------------------------------------------
+const pkg = buildPackage();
+scene.add(pkg.group);
+const bondPads = PADS.filter((p) => !p.extra);
+let wires = buildBondWires(bondPads, pkg.fingers, topY());
+scene.add(wires);
+function setExaggeration(v) {
+  EX = v;
+  layerGroup.scale.y = v;
+  const vis = wires.visible;
+  scene.remove(wires);
+  wires.traverse((o) => o.geometry && o.geometry.dispose());
+  wires = buildBondWires(bondPads, pkg.fingers, topY());
+  wires.visible = vis;
+  scene.add(wires);
+}
+
+// ---------------------------------------------------------------------
+//  Voo animado (sobe e desce entre alvos distantes)
+// ---------------------------------------------------------------------
+let flight = null;
+const fovK = () => 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+function distForRect(r) {
+  const w = r[2] - r[0], h = r[3] - r[1];
+  const vw = fovK() * camera.aspect * 0.62, vh = fovK() * 0.78;
+  return Math.max(controls.minDistance * 1.5, Math.max(w / vw, h / vh));
+}
+function flyTo(target, dist, polar) {
+  const sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+  flight = {
+    t0: performance.now(), dur: 1500, from: controls.target.clone(), to: target.clone(),
+    d0: sph.radius, d1: THREE.MathUtils.clamp(dist, controls.minDistance, controls.maxDistance),
+    p0: sph.phi, p1: polar ?? Math.min(sph.phi, dist < 400 ? 0.8 : 0.6), a0: sph.theta,
+  };
+  flight.hop = Math.max(0, Math.log(flight.from.distanceTo(flight.to) * 1.1 + 1) - Math.max(Math.log(flight.d0), Math.log(flight.d1)));
+  controls.enabled = false;
+}
+function flyToRect(r, polar) { flyTo(new THREE.Vector3((r[0] + r[2]) / 2, 0, (r[1] + r[3]) / 2), distForRect(r), polar); }
+function updateFlight(now) {
+  if (!flight) return;
+  const f = flight;
+  const u = Math.min(1, (now - f.t0) / f.dur);
+  const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+  const tgt = f.from.clone().lerp(f.to, e);
+  const ld = THREE.MathUtils.lerp(Math.log(f.d0), Math.log(f.d1), e) + f.hop * Math.sin(Math.PI * e);
+  controls.target.copy(tgt);
+  camera.position.copy(tgt).add(new THREE.Vector3().setFromSphericalCoords(Math.exp(ld), THREE.MathUtils.lerp(f.p0, f.p1, e), f.a0));
+  camera.lookAt(tgt);
+  if (u >= 1) { flight = null; controls.enabled = true; controls.update(); }
+}
+
+// ---------------------------------------------------------------------
+//  Textos e utilidades
+// ---------------------------------------------------------------------
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fmtLen = (um) => (um >= 1000 ? `${(um / 1000).toFixed(um >= 10000 ? 1 : 2).replace('.', ',')} mm` : `${um >= 10 ? Math.round(um) : um.toFixed(1).replace('.', ',')} µm`);
+const fmtNum = (n) => n.toLocaleString('pt-BR');
+const coord = (x, z) => `(${Math.round(x + HX)}, ${Math.round(z + HZ)}) µm`;
+const PLACE = {
+  documentada: '<span class="badge doc" title="Posição dada por fonte publicada">posição documentada</span>',
+  identificada: '<span class="badge doc" title="Estrutura regular inequívoca nas máscaras, confirmada pelo esquemático">identificada nas máscaras</span>',
+  aproximada: '<span class="badge aprox" title="A geometria é real; a fronteira do bloco foi inferida">fronteira aproximada</span>',
+};
+const KIND = {
+  chaveamento: ['Transistor de chaveamento', 'Liga um nó a VSS quando a porta é ativada (lógica pMOS: VSS é o potencial alto; o nível lógico ativo é o negativo, próximo de VDD).'],
+  carga: ['Carga (resistor de pull-up)', 'Transistor com a porta ligada a VDD, usado como resistor de carga. No esquemático aparece como resistor; Kintli conta 427 destes.'],
+  'pull-up': ['Pull-up acionado', 'Transistor ligado a VDD cuja porta não é VDD: carga com bootstrap ou estágio de saída de um driver.'],
+  passagem: ['Transistor de passagem', 'Chave entre dois nós de sinal (nenhum terminal é alimentação): transferência para latches dinâmicos, células de memória e multiplexadores.'],
+  capacitor: ['Capacitor de bootstrap', 'Polissilício sobre difusão com um único nó de difusão: forma um capacitor que eleva a tensão de porta de uma carga acima de VDD, acelerando a transição.'],
+  esd: ['Proteção ESD', 'Transistor com porta em VSS ligado a um pad de entrada, que descarrega surtos eletrostáticos.'],
+};
+const netName = (n) => (n < 0 ? 'nenhum' : NETS[n].name ? `${NETS[n].name}` : `nó ${n}`);
+const netLink = (n) => (n < 0 ? 'nenhum' : `<a href="#" data-net="${n}"><code>${esc(netName(n))}</code></a>`);
+function blockOfPoint(x, z) { return BLOCKS.find((b) => b.rects.some((r) => inRect(r, x, z))); }
+
+// ---------------------------------------------------------------------
+//  Esquema elétrico (vista 2D) e alternância de vistas
+// ---------------------------------------------------------------------
+const sch = createSchematic(M, {
+  onSelect: (s, fly) => select(s, fly),
+  netName,
+  kindName: (k) => KIND[k][0],
+  onLevel: () => { renderInfo(); writeHash(); },
+  onScope: () => { renderInfo(); writeHash(); },
+});
+let view = '3d';
+const viewBtns = document.querySelectorAll('#viewsw button');
+function setView(v, { fly = true } = {}) {
+  if (v === view) return;
+  view = v;
+  document.body.classList.toggle('sch', v === 'sch');
+  viewBtns.forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  sch.setVisible(v === 'sch');
+  if (v === '3d') {
+    hoverBox.visible = false;
+    if (fly && ['device', 'cell', 'net', 'pad', 'block', 'row'].includes(sel.type)) flyToRect(rectOf(sel));
+    else if (fly && sel.type === 'package') flyTo(HOME.target, HOME.dist, HOME.polar);
+  }
+  renderInfo();
+  writeHash();
+}
+viewBtns.forEach((b) => b.addEventListener('click', () => setView(b.dataset.v)));
+
+// ---------------------------------------------------------------------
+//  Seleção
+// ---------------------------------------------------------------------
+const info = document.getElementById('info');
+let sel = { type: 'package' };
+function rectOf(s) {
+  switch (s.type) {
+    case 'chip': return [-HX, -HZ, HX, HZ];
+    case 'package': return [-10000, -4200, 10000, 4200];
+    case 'block': return s.obj.rect;
+    case 'row': return s.rect;
+    case 'cell': { const r = s.obj.rect, m = 12; return [r[0] - m, r[1] - m, r[2] + m, r[3] + m]; }
+    case 'device': { const r = s.obj.rect, m = 18; return [r[0] - m, r[1] - m, r[2] + m, r[3] + m]; }
+    case 'net': { const b = NETS[s.id].box; return [pxToX(b[0]) - 10, pxToZ(b[1]) - 10, pxToX(b[2]) + 10, pxToZ(b[3]) + 10]; }
+    case 'pad': return [s.obj.x - 170, s.obj.z - 170, s.obj.x + 170, s.obj.z + 170];
+    default: return [-HX, -HZ, HX, HZ];
+  }
+}
+function select(s, fly = false) {
+  sel = s;
+  clearHighlights();
+  outline.visible = false;
+  const show = (r, y1 = LAYERS.metal.y1 + 0.4) => { boxTo(outline, r, 0, y1); outline.visible = true; };
+  if (s.type === 'device') {
+    const d = s.obj;
+    if (d.gate >= 0 && !isPower(d.gate)) highlight(NET_LAYERS, new Set([d.gate]), HL.gateNet, 6);
+    const tn = new Set(d.terms.map((t) => t.net).filter((n) => !isPower(n)));
+    if (tn.size) highlight(NET_LAYERS, tn, HL.termNet, 7);
+    highlight(['gate'], new Set([d.id]), HL.sel, 10);
+    show(rectOf(s));
+  } else if (s.type === 'cell') {
+    highlight(['gate'], new Set(s.obj.devices), HL.sel, 10);
+    highlight(NET_LAYERS, new Set([s.obj.out]), HL.termNet, 7);
+    show(s.obj.rect);
+  } else if (s.type === 'net') {
+    highlight(NET_LAYERS, new Set([s.id]), HL.net, 8);
+  } else if (s.type === 'block' || s.type === 'row') {
+    show(rectOf(s), LAYERS.metal.y1 + 0.8);
+  } else if (s.type === 'pad') {
+    if (s.obj.net >= 0 && !isPower(s.obj.net)) highlight(NET_LAYERS, new Set([s.obj.net]), HL.net, 8);
+    show([s.obj.x - s.obj.w / 2, s.obj.z - s.obj.h / 2, s.obj.x + s.obj.w / 2, s.obj.z + s.obj.h / 2], LAYERS.metal.y1 + 0.8);
+  }
+  sch.setSelection(s);
+  renderInfo();
+  renderCrumbs();
+  markTree();
+  writeHash();
+  if (fly) {
+    if (view === 'sch') sch.centerOn(s);
+    else flyToRect(rectOf(s));
+  }
+}
+
+function kindsTable(k) {
+  return Object.entries(k).sort((a, b) => b[1] - a[1]).map(([kk, n]) => `<tr><td>${KIND[kk][0]}</td><td>${fmtNum(n)}</td></tr>`).join('');
+}
+function devChips(ids, max = 48) {
+  const shown = ids.slice(0, max).map((id) => `<span style="cursor:pointer" data-dev="${id}">#${id} ${esc(KIND[DEV[id].kind][0].split(' ')[0].toLowerCase())}</span>`).join('');
+  return `<div class="chips">${shown}${ids.length > max ? `<span>+${ids.length - max}</span>` : ''}</div>`;
+}
+
+function renderInfo() {
+  const s = sel;
+  let h = '';
+  const btns = `<div class="btns"><button data-act="fly">${view === 'sch' ? 'Centralizar' : 'Voar até aqui'}</button>` + (s.type !== 'package' ? '<button data-act="up">Subir um nível</button>' : '')
+    + `<button data-act="view">${view === 'sch' ? 'Ver em 3D' : 'Ver no esquema'}</button>`
+    + (['device', 'cell', 'net', 'pad'].includes(s.type) && !(view === 'sch' && sch.neighborhood) ? '<button data-act="nb">Esquema da vizinhança</button>' : '')
+    + '</div>';
+  const c = M.counts;
+  if (s.type === 'chip') {
+    h = `<div class="kind">Microprocessador · ${CHIP.year}</div><h2>Intel 4004</h2>
+      <p>Primeiro microprocessador comercial em um único chip: CPU de 4 bits do conjunto MCS-4 (4001 ROM, 4002 RAM, 4003 registrador de deslocamento).</p>
+      <table>
+        <tr><td>Projeto</td><td>${CHIP.designers}</td></tr>
+        <tr><td>Processo</td><td>${CHIP.process}</td></tr>
+        <tr><td>Pastilha</td><td>${fmtLen(CHIP.dieW)} × ${fmtLen(CHIP.dieH)} (${(CHIP.dieW * CHIP.dieH / 1e6).toFixed(1).replace('.', ',')} mm²)</td></tr>
+        <tr><td>Clock</td><td>${CHIP.clock}</td></tr>
+        <tr><td>Ciclo de instrução</td><td>${CHIP.cycle}</td></tr>
+        <tr><td>Alimentação</td><td>${CHIP.supply}</td></tr>
+        <tr><td>Registradores</td><td>acumulador + 16 × 4 bits de índice + PC e pilha de 3 níveis (12 bits)</td></tr>
+        <tr><td>Instruções</td><td>${CHIP.instructions}</td></tr>
+      </table>
+      <p><b>Extraído das máscaras originais</b></p>
+      <table>
+        <tr><td>Dispositivos (portas sobre difusão)</td><td>${fmtNum(DEV.length)} <small>(Kintli: ${fmtNum(CHIP.ref.total)})</small></td></tr>
+        ${kindsTable(c)}
+        <tr><td>Nós elétricos</td><td>${fmtNum(NETS.length)}</td></tr>
+        <tr><td>Portas lógicas reconhecidas</td><td>${fmtNum(CELLS.length)}</td></tr>
+        <tr><td>Retângulos de máscara</td><td>${fmtNum(Object.values(LYR).reduce((a, l) => a + l.length / 5, 0))}</td></tr>
+      </table>
+      <p class="note">Referência da netlist de Kintli: ${fmtNum(CHIP.ref.transistors)} transistores + ${CHIP.ref.resistors} resistores de carga + ${CHIP.ref.capacitors} capacitores + ${CHIP.ref.esd} ESD = ${fmtNum(CHIP.ref.total)}. A classificação acima é feita pela conectividade de cada dispositivo (porta e terminais), por isso pode diferir um pouco por categoria.</p>
+      <p class="note">Fontes: ${SOURCES.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>` + btns;
+  } else if (s.type === 'package') {
+    h = `<div class="kind">Encapsulamento</div><h2>DIP cerâmico de 16 pinos (C4004)</h2>
+      <p>Corpo cerâmico com a cavidade aberta (tampa removida). A pastilha fica sobre o pad dourado e é ligada aos dedos do encapsulamento por fios de alumínio de 25 µm.</p>
+      <p>Aproxime com a roda do mouse sobre a pastilha, ou dê duplo clique nela, para entrar nas máscaras originais.</p>
+      <table><tr><td>Passo dos pinos</td><td>2,54 mm (0,1")</td></tr><tr><td>Espaçamento entre fileiras</td><td>7,62 mm (0,3")</td></tr></table>
+      <div class="chips">${PINS.map((p) => `<span>${p.n} ${esc(p.name)}</span>`).join('')}</div>` + btns;
+  } else if (s.type === 'block') {
+    const b = s.obj;
+    const [x0, z0, x1, z1] = b.rect;
+    h = `<div class="kind">Bloco funcional · ${esc(b.group)}</div><h2><span class="sw" style="display:inline-block;background:${b.color}"></span> ${esc(b.name)}</h2>
+      ${PLACE[b.placement]}
+      <p>${esc(b.desc)}</p>
+      <table>
+        <tr><td>Dispositivos</td><td>${fmtNum(b.devCount)}</td></tr>
+        ${kindsTable(b.kinds)}
+        <tr><td>Portas lógicas reconhecidas</td><td>${b.cellCount}</td></tr>
+        <tr><td>Extensão</td><td>${fmtLen(x1 - x0)} × ${fmtLen(z1 - z0)}</td></tr>
+      </table>`;
+    if (b.id === 'timing') h += `<p><b>Estados do ciclo de máquina</b></p><table>${STATES.map(([a, d]) => `<tr><td><code>${a}</code></td><td>${d}</td></tr>`).join('')}</table>`;
+    if (b.id === 'decoder') h += `<p><b>Os 46 mnemônicos</b></p><div class="chips">${INSTRUCTIONS.map((i) => `<span>${i}</span>`).join('')}</div>`;
+    if (b.rowNames) h += `<p><b>Linhas</b> (clique para voar)</p><div class="chips">${b.rowNames.map((n, r) => `<span style="cursor:pointer" data-row="${r}">${esc(n)}</span>`).join('')}</div>`;
+    h += btns;
+  } else if (s.type === 'row') {
+    const b = s.block;
+    h = `<div class="kind">Linha de memória · ${esc(b.name)}</div><h2>${esc(b.rowNames[s.r])}</h2>
+      ${b.id === 'regs' ? `<p>Linha do par <code>P${s.r}</code>, formado por <code>R${2 * s.r}</code> e <code>R${2 * s.r + 1}</code>: 8 bits de RAM dinâmica. FIM, SRC, FIN e JIN acessam o par inteiro.</p>` : ''}
+      ${b.id === 'stack' ? `<p>Palavra <code>${esc(b.rowNames[s.r])}</code> de 12 bits. O ponteiro de pilha decide se ela é o PC ativo ou um endereço de retorno guardado.</p>` : ''}
+      <p class="note">A divisão em linhas iguais é aproximada; clique nos transistores para ver a conectividade real.</p>` + btns;
+  } else if (s.type === 'cell') {
+    const cl = s.obj, b = BLOCK_BY_ID[cl.block];
+    const lg = sch.describeCell(cl);
+    h = `<div class="kind">Porta lógica · ${esc(b ? b.name : 'pastilha')}</div><h2>${esc(cl.type)}</h2>
+      <p>Porta reconhecida na netlist: ${cl.loads} carga(s) ligada(s) a VDD e ${cl.devices.length - cl.loads} transistor(es) que descem a saída até VSS. Em pMOS de carga a lógica é NOR: a saída vai a VSS se qualquer entrada estiver ativa.</p>
+      <table>
+        <tr><td>Função lógica</td><td><code>${esc(lg.name)}</code> &nbsp;<code>Y = ${esc(lg.expr)}</code></td></tr>
+        <tr><td>Nó de saída (Y)</td><td>${netLink(cl.out)}</td></tr>
+        <tr><td>Entradas</td><td>${lg.inputs.map((n, i) => `<code>${sch.letter(i)}</code> = ${netLink(n)}`).join('<br>')}</td></tr>
+        ${lg.pu.length ? `<tr><td>Porta do pull-up</td><td>${lg.pu.map(netLink).join(' ')} <small>(bootstrap / driver)</small></td></tr>` : ''}
+        <tr><td>Saída alimenta</td><td>${NETS[cl.out].gates.length} porta(s) de transistor</td></tr>
+        <tr><td>Extensão</td><td>${fmtLen(cl.rect[2] - cl.rect[0])} × ${fmtLen(cl.rect[3] - cl.rect[1])}</td></tr>
+      </table>
+      <p><b>Dispositivos</b></p>${devChips(cl.devices)}` + btns;
+  } else if (s.type === 'device') {
+    const d = s.obj, b = BLOCK_BY_ID[d.block];
+    const cl = d.cell >= 0 ? CELLS[d.cell] : null;
+    const [kName, kDesc] = KIND[d.kind];
+    h = `<div class="kind">Dispositivo #${d.id}</div><h2>${kName}</h2>
+      <span class="badge doc">geometria e conexões reais</span>
+      <p>${kDesc}</p>
+      <table>
+        <tr><td>Tipo</td><td>pMOS de enriquecimento, porta de silício</td></tr>
+        ${d.kind === 'capacitor' ? `<tr><td>Área poly/difusão</td><td>${fmtNum(Math.round(d.area))} µm²</td></tr>` : `<tr><td>W / L (estimado)</td><td>${fmtLen(d.W)} / ${fmtLen(d.L)} (W/L ≈ ${(d.W / d.L).toFixed(1).replace('.', ',')})</td></tr>`}
+        <tr><td>Bloco</td><td>${b ? esc(b.name) : 'fora dos blocos'}</td></tr>
+        ${cl ? `<tr><td>Porta lógica</td><td><a href="#" data-cell="${cl.id}">${esc(cl.type)}</a></td></tr>` : ''}
+        <tr><td><span style="color:#ff8a5d">●</span> Porta (G)</td><td>${netLink(d.gate)}</td></tr>
+        ${d.terms.map((t, i) => `<tr><td><span style="color:#5ee0ff">●</span> ${d.terms.length === 2 ? (i ? 'Dreno/fonte' : 'Fonte/dreno') : `Difusão ${i + 1}`}</td><td>${netLink(t.net)}</td></tr>`).join('')}
+        <tr><td>Posição</td><td>${coord((d.rect[0] + d.rect[2]) / 2, (d.rect[1] + d.rect[3]) / 2)}</td></tr>
+      </table>
+      <p class="note">O canal fica sob o <b style="color:#e0704f">polissilício</b> que cruza a <b style="color:#b9c45a">difusão p+</b>. Em laranja, o nó da porta; em azul, os nós ligados à fonte e ao dreno (alimentação não é destacada). Clique num nó para segui-lo pela pastilha.</p>` + btns;
+  } else if (s.type === 'net') {
+    const n = NETS[s.id];
+    const b = n.box;
+    const termsDev = [...new Set(n.terms)];
+    h = `<div class="kind">Nó elétrico #${n.id}</div><h2>${esc(netName(n.id))}</h2>
+      <span class="badge doc">extraído das máscaras</span>
+      <p>Conjunto de metal, polissilício e difusão eletricamente ligados por vias e contatos enterrados.</p>
+      <table>
+        <tr><td>Alumínio</td><td>${fmtNum(Math.round(n.metalPx * S * S))} µm²</td></tr>
+        <tr><td>Polissilício</td><td>${fmtNum(Math.round(n.polyPx * S * S))} µm²</td></tr>
+        <tr><td>Difusão</td><td>${fmtNum(Math.round(n.diffPx * S * S))} µm²</td></tr>
+        <tr><td>Portas de transistor</td><td>${fmtNum(n.gates.length)}</td></tr>
+        <tr><td>Terminais de fonte/dreno</td><td>${fmtNum(termsDev.length)}</td></tr>
+        <tr><td>Extensão</td><td>${fmtLen((b[2] - b[0]) * S)} × ${fmtLen((b[3] - b[1]) * S)}</td></tr>
+      </table>
+      ${n.gates.length && n.gates.length < 400 ? `<p><b>Controla a porta de</b></p>${devChips(n.gates)}` : ''}
+      ${termsDev.length && termsDev.length < 400 ? `<p><b>Ligado à difusão de</b></p>${devChips(termsDev)}` : ''}` + btns;
+  } else if (s.type === 'pad') {
+    const p = s.obj.pin;
+    h = `<div class="kind">Pad de ligação${p.n ? ` · pino ${p.n}` : ''}</div><h2>${esc(p.name)}</h2>
+      <span class="badge doc">posição real (máscara)</span>
+      <p>${esc(p.desc)}</p>
+      <table>
+        ${p.n ? `<tr><td>Pino do DIP</td><td>${p.n}</td></tr>` : ''}
+        <tr><td>Rótulo no metal</td><td><code>${esc(p.label)}</code></td></tr>
+        <tr><td>Tipo</td><td>${esc(p.kind)}</td></tr>
+        <tr><td>Pad</td><td>${fmtLen(s.obj.w)} × ${fmtLen(s.obj.h)}</td></tr>
+        <tr><td>Nó</td><td>${netLink(s.obj.net)}</td></tr>
+      </table>` + btns;
+  }
+  info.innerHTML = h;
+}
+info.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-act],[data-row],[data-dev],[data-net],[data-cell]');
+  if (!a) return;
+  e.preventDefault();
+  if (a.dataset.act === 'fly') { if (view === 'sch') sch.centerOn(sel); else flyToRect(rectOf(sel)); }
+  else if (a.dataset.act === 'view') { setView(view === 'sch' ? '3d' : 'sch'); if (view === 'sch') sch.centerOn(sel); }
+  else if (a.dataset.act === 'nb') { setView('sch', { fly: false }); sch.setNeighborhood(true); }
+  else if (a.dataset.act === 'up') goUp();
+  else if (a.dataset.row !== undefined) selectRow(sel.obj, +a.dataset.row, true);
+  else if (a.dataset.dev !== undefined) select({ type: 'device', obj: DEV[+a.dataset.dev] }, true);
+  else if (a.dataset.net !== undefined) select({ type: 'net', id: +a.dataset.net }, false);
+  else if (a.dataset.cell !== undefined) select({ type: 'cell', obj: CELLS[+a.dataset.cell] }, true);
+});
+function rowRect(b, r) {
+  const [x0, z0, x1, z1] = b.rect, ch = (z1 - z0) / b.rows;
+  return [x0, z0 + r * ch, x1, z0 + (r + 1) * ch];
+}
+function selectRow(b, r, fly) { select({ type: 'row', block: b, r, rect: rowRect(b, r) }, fly); }
+function parentOf(s) {
+  if (s.type === 'device') return s.obj.cell >= 0 ? { type: 'cell', obj: CELLS[s.obj.cell] } : s.obj.block ? { type: 'block', obj: BLOCK_BY_ID[s.obj.block] } : { type: 'chip' };
+  if (s.type === 'cell') return s.obj.block ? { type: 'block', obj: BLOCK_BY_ID[s.obj.block] } : { type: 'chip' };
+  if (s.type === 'row') return { type: 'block', obj: s.block };
+  if (s.type === 'block' || s.type === 'pad' || s.type === 'net') return { type: 'chip' };
+  return { type: 'package' };
+}
+function goUp() { select(parentOf(sel), true); }
+
+// ---------------------------------------------------------------------
+//  Breadcrumbs
+// ---------------------------------------------------------------------
+const crumbs = document.getElementById('crumbs');
+function renderCrumbs() {
+  const chain = [];
+  let s = sel;
+  for (let i = 0; i < 6 && s; i++) { chain.unshift(s); if (s.type === 'package') break; s = parentOf(s); }
+  const name = (x) => {
+    switch (x.type) {
+      case 'package': return 'Encapsulamento';
+      case 'chip': return 'Pastilha';
+      case 'block': return x.obj.name;
+      case 'row': return x.block.rowNames[x.r];
+      case 'cell': return x.obj.type;
+      case 'device': return `Dispositivo #${x.obj.id}`;
+      case 'net': return netName(x.id);
+      case 'pad': return x.obj.pin.n ? `Pino ${x.obj.pin.n} ${x.obj.pin.name}` : x.obj.pin.name;
+      default: return '';
+    }
+  };
+  crumbs.innerHTML = chain.map((c, i) => `<a data-i="${i}">${esc(name(c))}</a>`).join('<span class="sep">›</span>');
+  crumbs.onclick = (e) => { const a = e.target.closest('a'); if (a) select(chain[+a.dataset.i], true); };
+}
+
+// ---------------------------------------------------------------------
+//  Árvore de navegação
+// ---------------------------------------------------------------------
+const tree = document.getElementById('tree');
+function buildTree() {
+  const groups = {};
+  for (const b of BLOCKS) (groups[b.group] ||= []).push(b);
+  let h = '<div class="leaf" data-k="package">📦 Encapsulamento DIP-16</div>';
+  h += `<details open><summary data-k="chip">🔲 Pastilha (${fmtLen(CHIP.dieW)} × ${fmtLen(CHIP.dieH)})</summary><div class="kids">`;
+  for (const [g, list] of Object.entries(groups)) {
+    h += `<details open><summary>${esc(g)}</summary><div class="kids">`;
+    for (const b of list) {
+      if (b.rowNames) {
+        h += `<details><summary data-k="block:${b.id}"><span class="sw" style="background:${b.color}"></span>${esc(b.name)}<span class="num">${b.devCount}</span></summary><div class="kids">`;
+        b.rowNames.forEach((n, r) => { h += `<div class="leaf" data-k="row:${b.id}:${r}">${esc(n)}</div>`; });
+        h += '</div></details>';
+      } else {
+        h += `<div class="leaf" data-k="block:${b.id}"><span class="sw" style="background:${b.color}"></span>${esc(b.name)}<span class="num">${b.devCount}</span></div>`;
+      }
+    }
+    h += '</div></details>';
+  }
+  h += '<details><summary>Pads e pinos</summary><div class="kids">';
+  for (const p of PADS) h += `<div class="leaf" data-k="pad:${p.pin.n}">${p.pin.n ? `${p.pin.n} · ` : ''}${esc(p.pin.name)}</div>`;
+  h += '</div></details>';
+  h += `<details><summary>Nós de alimentação</summary><div class="kids"><div class="leaf" data-k="net:${M.VDD}">VDD</div><div class="leaf" data-k="net:${M.VSS}">VSS</div></div></details>`;
+  h += '</div></details>';
+  tree.innerHTML = h;
+  tree.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-k]');
+    if (!el) return;
+    if (el.tagName === 'SUMMARY') e.preventDefault();
+    selectKey(el.dataset.k, true);
+  });
+}
+function selectKey(k, fly) {
+  const [t, a, b] = k.split(':');
+  if (t === 'package') select({ type: 'package' }, fly);
+  else if (t === 'chip') select({ type: 'chip' }, fly);
+  else if (t === 'block' && BLOCK_BY_ID[a]) select({ type: 'block', obj: BLOCK_BY_ID[a] }, fly);
+  else if (t === 'row' && BLOCK_BY_ID[a]) selectRow(BLOCK_BY_ID[a], +b, fly);
+  else if (t === 'pad') { const p = PADS.find((q) => q.pin.n === +a); if (p) select({ type: 'pad', obj: p }, fly); }
+  else if (t === 'dev' && DEV[+a]) select({ type: 'device', obj: DEV[+a] }, fly);
+  else if (t === 'cell' && CELLS[+a]) select({ type: 'cell', obj: CELLS[+a] }, fly);
+  else if (t === 'net' && NETS[+a]) select({ type: 'net', id: +a }, fly);
+}
+function selKey() {
+  switch (sel.type) {
+    case 'block': return `block:${sel.obj.id}`;
+    case 'row': return `row:${sel.block.id}:${sel.r}`;
+    case 'pad': return `pad:${sel.obj.pin.n}`;
+    case 'device': return `dev:${sel.obj.id}`;
+    case 'cell': return `cell:${sel.obj.id}`;
+    case 'net': return `net:${sel.id}`;
+    default: return sel.type;
+  }
+}
+function markTree() {
+  tree.querySelectorAll('.sel').forEach((e) => e.classList.remove('sel'));
+  const el = tree.querySelector(`[data-k="${selKey()}"]`);
+  if (el) el.classList.add('sel');
+}
+buildTree();
+
+// ---------------------------------------------------------------------
+//  Camadas
+// ---------------------------------------------------------------------
+const layersDiv = document.getElementById('layers');
+let labelsOn = true;
+const LAYER_UI = [
+  ['Encapsulamento', '#e9e3d6', true, (v) => { pkg.group.visible = v; }],
+  ['Fios de ligação', '#dfe3ea', true, (v) => { wires.visible = v; }],
+  ['Vidro de passivação', '#9fc4ff', false, (v) => { glass.visible = v; }],
+  ['Alumínio (metal)', '#d5d9e0', true, (v) => { layerMeshes.metal.visible = v; }],
+  ['Metal translúcido (raio-X)', '#8090a8', false, (v) => { MATS.metal.transparent = v; MATS.metal.opacity = v ? 0.25 : 1; MATS.metal.depthWrite = !v; MATS.metal.needsUpdate = true; }],
+  ['Contatos (vias)', '#3a3a48', true, (v) => { layerMeshes.contact.visible = v; }],
+  ['Polissilício', '#bf4a2a', true, (v) => { layerMeshes.poly.visible = v; }],
+  ['Contatos enterrados', '#4a1208', true, (v) => { layerMeshes.buried.visible = v; }],
+  ['Difusão p+', '#8f9b3a', true, (v) => { layerMeshes.diff.visible = v; }],
+  ['Canais dos transistores', '#5c6b22', true, (v) => { layerMeshes.gate.visible = v; }],
+  ['Mapa de blocos', '#ff7f50', true, (v) => { overlay.visible = v; }],
+  ['Rótulos', '#ffffff', true, (v) => { labelsOn = v; }],
+];
+LAYER_UI.forEach(([name, color, on, fn], i) => {
+  const l = document.createElement('label');
+  l.innerHTML = `<input type="checkbox" ${on ? 'checked' : ''} data-i="${i}"><span class="sw" style="background:${color}"></span>${name}`;
+  layersDiv.appendChild(l);
+  fn(on);
+});
+layersDiv.addEventListener('change', (e) => { const i = +e.target.dataset.i; LAYER_UI[i][3](e.target.checked); });
+const exag = document.getElementById('exag'), exVal = document.getElementById('exVal');
+exag.addEventListener('input', () => { exVal.textContent = `${exag.value}×`; setExaggeration(+exag.value); });
+
+// ---------------------------------------------------------------------
+//  Busca
+// ---------------------------------------------------------------------
+const ALIASES = {
+  regs: 'registradores índice scratchpad scratch-pad R0 R15 pares', stack: 'pilha PC contador de programa stack endereço',
+  stackp: 'incrementador refresh ponteiro stack pointer', regp: 'endereçamento refresh registradores', ioctl: 'CM-ROM TEST E/S',
+  clk: 'clock φ1 φ2 fase', ctrlA: 'controle ciclo SC INH JMS BBL', ctrlB: 'condição JCN ISZ controle', decoder: 'decodificador decoder opcode',
+  ir: 'instrução OPR OPA IR', timing: 'temporização estados A1 M1 X1 SYNC timing contador', cmram: 'CM-RAM DCL banco',
+  data: 'ULA ALU somador acumulador ACC temporário TMP carry CY DAA KBP', iobuf: 'barramento dados D0 D1 D2 D3 I/O buffers',
+};
+const searchIdx = [];
+for (const b of BLOCKS) searchIdx.push({ label: b.name, sub: b.group, key: `block:${b.id}`, hay: `${b.name} ${ALIASES[b.id] || ''}` });
+for (const p of PADS) searchIdx.push({ label: p.pin.n ? `Pino ${p.pin.n}: ${p.pin.name}` : p.pin.name, sub: p.pin.kind, key: `pad:${p.pin.n}`, hay: `pino pin pad ${p.pin.n} ${p.pin.name} ${p.pin.label}` });
+for (let r = 0; r < 8; r++) searchIdx.push({ label: `Par de registradores P${r}`, sub: `R${2 * r}, R${2 * r + 1}`, key: `row:regs:${r}`, hay: `P${r} par R${2 * r} R${2 * r + 1} registrador` });
+for (let r = 0; r < 4; r++) searchIdx.push({ label: `Pilha: palavra PC${r}`, sub: '12 bits', key: `row:stack:${r}`, hay: `PC${r} pilha palavra stack` });
+for (const i of INSTRUCTIONS) searchIdx.push({ label: `Instrução ${i}`, sub: 'decodificador', key: 'block:decoder', hay: `${i} instrução` });
+searchIdx.push({ label: 'VDD', sub: 'nó de alimentação', key: `net:${M.VDD}`, hay: 'vdd alimentação' });
+searchIdx.push({ label: 'VSS', sub: 'nó de alimentação', key: `net:${M.VSS}`, hay: 'vss terra ground alimentação' });
+searchIdx.push({ label: 'Encapsulamento DIP-16', sub: '', key: 'package', hay: 'encapsulamento package dip cerâmico' });
+searchIdx.push({ label: 'Pastilha inteira', sub: '', key: 'chip', hay: 'pastilha die chip 4004' });
+const search = document.getElementById('search'), results = document.getElementById('results');
+search.placeholder = 'Buscar: ULA, R7, pino 9, VDD, #1234 (dispositivo), nó 56…';
+const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+let resList = [], resSel = 0;
+search.addEventListener('input', () => {
+  const q = norm(search.value.trim());
+  if (!q) { results.style.display = 'none'; return; }
+  const words = q.split(/\s+/);
+  resList = searchIdx.filter((e) => { const h = norm(e.hay + ' ' + e.label); return words.every((w) => h.includes(w)); }).slice(0, 12);
+  const mDev = /^#?(\d+)$/.exec(q), mNet = /^no\s*(\d+)$/.exec(q);
+  if (mDev && DEV[+mDev[1]]) resList.unshift({ label: `Dispositivo #${mDev[1]}`, sub: KIND[DEV[+mDev[1]].kind][0], key: `dev:${mDev[1]}` });
+  if (mNet && NETS[+mNet[1]]) resList.unshift({ label: `Nó ${mNet[1]}`, sub: netName(+mNet[1]), key: `net:${mNet[1]}` });
+  resSel = 0;
+  results.innerHTML = resList.map((r, i) => `<li data-i="${i}" class="${i === 0 ? 'on' : ''}">${esc(r.label)}<small>${esc(r.sub)}</small></li>`).join('') || '<li>Nada encontrado</li>';
+  results.style.display = 'block';
+});
+results.addEventListener('mousedown', (e) => { const li = e.target.closest('li[data-i]'); if (li) pick(+li.dataset.i); });
+search.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    resSel = (resSel + (e.key === 'ArrowDown' ? 1 : -1) + resList.length) % Math.max(1, resList.length);
+    [...results.children].forEach((li, i) => li.classList.toggle('on', i === resSel));
+    e.preventDefault();
+  } else if (e.key === 'Enter' && resList.length) pick(resSel);
+  else if (e.key === 'Escape') { results.style.display = 'none'; search.blur(); }
+});
+search.addEventListener('blur', () => setTimeout(() => { results.style.display = 'none'; }, 150));
+function pick(i) { selectKey(resList[i].key, true); results.style.display = 'none'; search.blur(); }
+
+// ---------------------------------------------------------------------
+//  Mouse
+// ---------------------------------------------------------------------
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let cursorPt = null, hover = null, downAt = null;
+function setNdc(e) {
+  ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+}
+function planeHit(y) {
+  plane.constant = -y;
+  const p = new THREE.Vector3();
+  return raycaster.ray.intersectPlane(plane, p) ? p : null;
+}
+const camDist = () => camera.position.distanceTo(controls.target);
+// devolve {type:'device', obj} ou {type:'net', id} sob o cursor
+function pickObject() {
+  if (camDist() > 3200) return null;
+  const targets = [devPick, ...['metal', 'contact', 'poly', 'buried', 'diff'].map((k) => layerMeshes[k]).filter((m) => m.visible && !(m === layerMeshes.metal && MATS.metal.transparent))];
+  const hits = raycaster.intersectObjects(targets, false);
+  if (!hits.length) return null;
+  const h = hits[0];
+  const own = h.object.userData.arr[h.instanceId * 5 + 4];
+  if (h.object === devPick) return { type: 'device', obj: DEV[own] };
+  if (own === 0xffff || !NETS[own]) return null;
+  return { type: 'net', id: own, layer: h.object.userData.layer };
+}
+let moveQueued = null;
+renderer.domElement.addEventListener('pointermove', (e) => { moveQueued = e; });
+function processMove() {
+  if (!moveQueued) return;
+  const e = moveQueued; moveQueued = null;
+  setNdc(e);
+  cursorPt = planeHit(topY());
+  hover = flight ? null : pickObject();
+  if (hover && hover.type === 'device') {
+    boxTo(hoverBox, hover.obj.rect, 0, LAYERS.metal.y1 + 0.25); hoverBox.visible = true;
+  } else hoverBox.visible = false;
+  renderer.domElement.style.cursor = hover ? 'pointer' : '';
+}
+renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; if (flight) { flight = null; controls.enabled = true; } });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5 || e.button !== 0) return;
+  setNdc(e);
+  handleClick(false);
+});
+renderer.domElement.addEventListener('dblclick', (e) => { setNdc(e); handleClick(true); });
+function handleClick(fly) {
+  const p = planeHit(topY());
+  const onDie = p && Math.abs(p.x) <= HX && Math.abs(p.z) <= HZ;
+  if (onDie) {
+    const pad = PADS.find((q) => Math.abs(q.x - p.x) < q.w / 2 && Math.abs(q.z - p.z) < q.h / 2);
+    if (pad && camDist() > 250) { select({ type: 'pad', obj: pad }, fly); return; }
+  }
+  const o = pickObject();
+  if (o) {
+    if (o.type === 'device') { select(o, fly); return; }
+    // em zoom médio, um clique no meio de uma porta lógica seleciona a porta
+    if (camDist() > 500 && onDie) {
+      const c = near('cells', p.x, p.z, 1).find((cc) => inRect(cc.rect, p.x, p.z));
+      if (c && camDist() < 1500) { select({ type: 'cell', obj: c }, fly); return; }
+    }
+    if (camDist() < 1500) { select({ type: 'net', id: o.id }, fly); return; }
+  }
+  if (!p) return;
+  if (onDie) {
+    const b = blockOfPoint(p.x, p.z);
+    select(b ? { type: 'block', obj: b } : { type: 'chip' }, fly);
+  } else {
+    const q = planeHit(0);
+    if (q && Math.abs(q.x) < 10500 && Math.abs(q.z) < 4200) select({ type: 'package' }, fly);
+  }
+}
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'e' || e.key === 'E') { setView(view === 'sch' ? '3d' : 'sch'); return; }
+  if (view === 'sch') {
+    if (e.key === '+' || e.key === '=') sch.zoom(1.8);
+    else if (e.key === '-' || e.key === '_') sch.zoom(1 / 1.8);
+    else if (e.key === 'r' || e.key === 'R') sch.fit();
+    else if (e.key === 'l' || e.key === 'L') sch.setLevel(sch.level === 'trans' ? 'logic' : 'trans');
+    else if (e.key === 'v' || e.key === 'V') sch.setNeighborhood(!sch.neighborhood);
+    else if (e.key === 'Escape' || e.key === 'Backspace') goUp();
+    return;
+  }
+  const d = camDist();
+  if (e.key === '+' || e.key === '=') flyTo(controls.target.clone(), d / 2.2);
+  else if (e.key === '-' || e.key === '_') flyTo(controls.target.clone(), d * 2.2);
+  else if (e.key === 'r' || e.key === 'R') { select({ type: 'package' }); flyTo(HOME.target, HOME.dist, HOME.polar); }
+  else if (e.key === 't' || e.key === 'T') flyTo(controls.target.clone(), d, 0.0001);
+  else if (e.key === 'Escape' || e.key === 'Backspace') goUp();
+});
+
+// ---------------------------------------------------------------------
+//  Rótulos HTML com nível de detalhe
+// ---------------------------------------------------------------------
+const labelLayer = document.getElementById('labels');
+const pool = [];
+let used = 0;
+const placed = [];
+const _v = new THREE.Vector3();
+function label(text, cls, x, y, z, color, force) {
+  _v.set(x, y, z).project(camera);
+  if (_v.z > 1 || _v.x < -1.05 || _v.x > 1.05 || _v.y < -1.05 || _v.y > 1.05) return;
+  const sx = (_v.x * 0.5 + 0.5) * window.innerWidth, sy = (-_v.y * 0.5 + 0.5) * window.innerHeight;
+  const w = text.length * (cls === 'block' ? 7.4 : 6.2) + 16, h = cls === 'block' ? 22 : 16;
+  if (!force) for (const p of placed) if (Math.abs(p[0] - sx) * 2 < p[2] + w && Math.abs(p[1] - sy) * 2 < p[3] + h) return;
+  placed.push([sx, sy, w, h]);
+  let el = pool[used];
+  if (!el) { el = document.createElement('div'); labelLayer.appendChild(el); pool.push(el); }
+  used++;
+  if (el._t !== text) { el.textContent = text; el._t = text; }
+  const c = `lbl ${cls}`;
+  if (el.className !== c) el.className = c;
+  if (color) el.style.setProperty('--c', color);
+  el.style.display = '';
+  el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
+}
+const SHORT = { chaveamento: 'chav.', carga: 'carga', 'pull-up': 'pull-up', passagem: 'pass.', capacitor: 'cap.', esd: 'ESD' };
+const ROW_LABELS = [];
+for (const b of BLOCKS) if (b.rowNames) b.rowNames.forEach((n, r) => { const rr = rowRect(b, r); ROW_LABELS.push({ text: n, x: rr[0] - 8, z: (rr[1] + rr[3]) / 2 }); });
+function updateLabels() {
+  used = 0; placed.length = 0;
+  if (labelsOn) {
+    const d = camDist();
+    const y = topY() + 2;
+    const tx = controls.target.x, tz = controls.target.z;
+    if (sel.type === 'device' && d < 900) {
+      const t = sel.obj;
+      label(`#${t.id} ${SHORT[t.kind]}`, 'mini', (t.rect[0] + t.rect[2]) / 2, y, (t.rect[1] + t.rect[3]) / 2, null, true);
+    }
+    if (d < 170) for (const t of near('devs', tx, tz, d * 1.1).slice(0, 70)) label(SHORT[t.kind], 'mini', (t.rect[0] + t.rect[2]) / 2, y, (t.rect[1] + t.rect[3]) / 2);
+    if (d < 520 && d >= 70) for (const c of near('cells', tx, tz, d * 1.3).slice(0, 80)) label(c.type, 'cell', (c.rect[0] + c.rect[2]) / 2, y, (c.rect[1] + c.rect[3]) / 2);
+    if (d < 2200 && d > 120) for (const l of ROW_LABELS) if (Math.abs(l.x - tx) < d * 1.6 && Math.abs(l.z - tz) < d * 1.6) label(l.text, 'cell', l.x, y, l.z);
+    if (d < 5000 && d > 220) for (const p of PADS) label(p.pin.n ? `${p.pin.n} ${p.pin.name}` : p.pin.name, 'pad', p.x, y, p.z);
+    if (d < 16000 && d > 900) for (const b of BLOCKS) {
+      const r = b.rects[0];
+      label(b.name, 'block', (r[0] + r[2]) / 2, y, (r[1] + r[3]) / 2, b.color);
+    }
+    if (d > 9000) for (const p of PINS) { const tip = pkg.pinTips[p.n]; label(`${p.n} ${p.name}`, 'pkg', tip.x, -900, tip.z + Math.sign(tip.z) * 900); }
+  }
+  for (let i = used; i < pool.length; i++) if (pool[i].style.display !== 'none') pool[i].style.display = 'none';
+}
+
+// ---------------------------------------------------------------------
+//  HUD: escala, altitude, coordenadas, minimapa
+// ---------------------------------------------------------------------
+const scaleBar = document.querySelector('#scalebar .bar'), scaleTxt = document.querySelector('#scalebar span');
+const readout = document.getElementById('readout');
+function zoomLevel(d) {
+  if (d > 15000) return 'Encapsulamento';
+  if (d > 3800) return 'Pastilha inteira';
+  if (d > 900) return 'Blocos funcionais';
+  if (d > 170) return 'Portas lógicas';
+  return 'Transistores';
+}
+function updateHud() {
+  const d = camDist();
+  const umPerPx = (fovK() * d) / window.innerHeight;
+  const target = umPerPx * 110;
+  const pow = Math.pow(10, Math.floor(Math.log10(target)));
+  const nice = [1, 2, 5, 10].map((k) => k * pow).filter((v) => v <= target).pop() || pow;
+  scaleBar.style.width = `${nice / umPerPx}px`;
+  scaleTxt.textContent = fmtLen(nice);
+  const lines = [`Nível: ${zoomLevel(d)}`, `Altitude: ${fmtLen(Math.max(0, camera.position.y - topY()))}`];
+  if (cursorPt && Math.abs(cursorPt.x) <= HX && Math.abs(cursorPt.z) <= HZ) {
+    lines.push(`Cursor: x ${Math.round(cursorPt.x + HX)} µm · y ${Math.round(cursorPt.z + HZ)} µm`);
+    const b = blockOfPoint(cursorPt.x, cursorPt.z);
+    if (b) lines.push(`Sobre: ${b.name}`);
+  }
+  if (hover) lines.push(hover.type === 'device' ? `Dispositivo #${hover.obj.id}: ${KIND[hover.obj.kind][0]}` : `${netName(hover.id)} (${LAYERS[hover.layer].name})`);
+  const txt = lines.join('\n');
+  if (readout._t !== txt) { readout.textContent = txt; readout._t = txt; }
+}
+
+const mini = document.getElementById('minimap');
+const mctx = mini.getContext('2d');
+const MW = mini.width, MH = mini.height, MS = Math.min(MW / (CHIP.dieW + 300), MH / (CHIP.dieH + 300));
+const mx = (x) => MW / 2 + x * MS, mz = (z) => MH / 2 + z * MS;
+const miniBg = document.createElement('canvas');
+miniBg.width = MW; miniBg.height = MH;
+(() => {
+  const g = miniBg.getContext('2d');
+  g.fillStyle = '#0d1018'; g.fillRect(0, 0, MW, MH);
+  g.fillStyle = '#2c2840'; g.fillRect(mx(-HX), mz(-HZ), CHIP.dieW * MS, CHIP.dieH * MS);
+  const draw = (k, color, alpha) => {
+    g.fillStyle = color; g.globalAlpha = alpha;
+    const a = LYR[k];
+    for (let i = 0; i < a.length; i += 5) g.fillRect(mx(pxToX(a[i])), mz(pxToZ(a[i + 1])), Math.max(0.4, (a[i + 2] - a[i]) * S * MS), Math.max(0.4, (a[i + 3] - a[i + 1]) * S * MS));
+  };
+  draw('diff', '#8f9b3a', 0.8); draw('poly', '#c0502c', 0.7); draw('metal', '#aab4cc', 0.45);
+  g.globalAlpha = 1;
+})();
+const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+function updateMinimap() {
+  mctx.drawImage(miniBg, 0, 0);
+  const pts = [];
+  for (const [cx, cy] of corners) {
+    raycaster.setFromCamera(new THREE.Vector2(cx, cy), camera);
+    let p = planeHit(0);
+    if (!p) { const dir = raycaster.ray.direction.clone(); dir.y = 0; dir.normalize(); p = controls.target.clone().addScaledVector(dir, 60000); }
+    pts.push(p);
+  }
+  mctx.strokeStyle = '#ffd34d'; mctx.lineWidth = 1.5; mctx.fillStyle = 'rgba(255,211,77,0.12)';
+  mctx.beginPath();
+  pts.forEach((p, i) => { const X = THREE.MathUtils.clamp(mx(p.x), -500, 800), Y = THREE.MathUtils.clamp(mz(p.z), -500, 800); i ? mctx.lineTo(X, Y) : mctx.moveTo(X, Y); });
+  mctx.closePath(); mctx.fill(); mctx.stroke();
+  mctx.fillStyle = '#ffd34d';
+  mctx.beginPath(); mctx.arc(mx(controls.target.x), mz(controls.target.z), 2.5, 0, 7); mctx.fill();
+}
+mini.addEventListener('click', (e) => {
+  const r = mini.getBoundingClientRect();
+  const x = ((e.clientX - r.left) * (MW / r.width) - MW / 2) / MS, z = ((e.clientY - r.top) * (MH / r.height) - MH / 2) / MS;
+  flyTo(new THREE.Vector3(x, 0, z), Math.min(camDist(), 2500));
+});
+
+// ---------------------------------------------------------------------
+//  Link da vista: #@x,y,distância,inclinação,azimute&s=seleção
+// ---------------------------------------------------------------------
+function readHash() {
+  const m = /^#@(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+),(-?[\d.]+)/.exec(location.hash);
+  if (!m) return false;
+  const [x, z, d, p, a] = m.slice(1).map(Number);
+  placeCamera(new THREE.Vector3(x - HX, 0, z - HZ), d, p, a);
+  const sm = /[&;]s=([\w:.-]+)/.exec(location.hash);
+  if (sm) selectKey(sm[1], false);
+  const vm = /[&;]v=(sch|logic)/.exec(location.hash);
+  if (vm) {
+    sch.setLevel(vm[1] === 'logic' ? 'logic' : 'trans');
+    setView('sch', { fly: false });
+    sch.setNeighborhood(/[&;]nb\b/.test(location.hash));
+  }
+  else setView('3d', { fly: false });
+  return true;
+}
+let hashTimer = 0;
+function writeHash() {
+  clearTimeout(hashTimer);
+  hashTimer = setTimeout(() => {
+    if (flight) return;
+    const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+    const h = `#@${Math.round(controls.target.x + HX)},${Math.round(controls.target.z + HZ)},${Math.round(s.radius)},${s.phi.toFixed(3)},${s.theta.toFixed(3)}&s=${selKey()}${view === 'sch' ? `&v=${sch.level === 'logic' ? 'logic' : 'sch'}${sch.neighborhood ? '&nb' : ''}` : ''}`;
+    try { history.replaceState(null, '', h); } catch { /* frame sem histórico */ }
+  }, 400);
+}
+controls.addEventListener('change', writeHash);
+window.addEventListener('hashchange', readHash);
+
+// ---------------------------------------------------------------------
+//  Laço principal
+// ---------------------------------------------------------------------
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+function frame(now) {
+  requestAnimationFrame(frame);
+  updateFlight(now);
+  if (!flight) controls.update();
+  controls.target.x = THREE.MathUtils.clamp(controls.target.x, -12000, 12000);
+  controls.target.z = THREE.MathUtils.clamp(controls.target.z, -7000, 7000);
+  if (view === 'sch') return; // o esquema desenha a si mesmo; a cena 3D fica parada
+  const d = camDist();
+  const fill = THREE.MathUtils.smoothstep(d, 900, 3600) * 0.42;
+  const lineA = THREE.MathUtils.smoothstep(d, 300, 1100) * 0.9;
+  for (const o of overlayMats) {
+    const isSel = sel.type === 'block' && sel.obj === o.block;
+    const focus = sel.type === 'net' || sel.type === 'device' || sel.type === 'cell' || sel.type === 'pad';
+    o.fill.opacity = isSel ? Math.max(fill, 0.12) : focus ? Math.min(fill, 0.06) : fill;
+    o.line.opacity = lineA;
+  }
+  processMove();
+  renderer.render(scene, camera);
+  updateLabels();
+  updateHud();
+  updateMinimap();
+}
+select({ type: 'package' });
+if (readHash() && sel.type === 'package') {
+  const b = blockOfPoint(controls.target.x, controls.target.z);
+  if (b) select({ type: 'block', obj: b });
+}
+requestAnimationFrame((t) => {
+  frame(t);
+  window.appReady = true;
+  loadingEl.style.opacity = '0';
+  setTimeout(() => loadingEl.remove(), 600);
+});
+console.info('[4004] dispositivos', DEV.length, JSON.stringify(M.counts), 'nós', NETS.length, 'portas', CELLS.length, 'VDD', M.VDD, 'VSS', M.VSS,
+  'pads', PADS.map((p) => `${p.pin.label}:${p.net}`).join(' '), 'blocos', BLOCKS.map((b) => `${b.id}:${b.devCount}`).join(' '));
