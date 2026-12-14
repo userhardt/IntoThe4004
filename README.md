@@ -6,6 +6,8 @@ publicou. A visita começa no encapsulamento cerâmico DIP-16, desce até a past
 4,06 mm × 2,95 mm, entra nos blocos funcionais e chega a cada transistor, com as camadas reais de
 difusão, polissilício, contatos enterrados, vias e alumínio em 3D.
 
+**Abrir no navegador:** <https://userhardt.github.io/IntoThe4004/>
+
 ## Como executar
 
 Não precisa instalar nada. No Windows, basta dar dois cliques em:
