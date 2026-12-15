@@ -364,7 +364,8 @@ function rectOf(s) {
     case 'block': return s.obj.rect;
     case 'row': return s.rect;
     case 'cell': { const r = s.obj.rect, m = 12; return [r[0] - m, r[1] - m, r[2] + m, r[3] + m]; }
-    case 'device': { const r = s.obj.rect, m = 18; return [r[0] - m, r[1] - m, r[2] + m, r[3] + m]; }
+    // margem larga: o voo para ~130 µm de altitude, com as ligações em volta visíveis
+    case 'device': { const r = s.obj.rect, m = 55; return [r[0] - m, r[1] - m, r[2] + m, r[3] + m]; }
     case 'net': { const b = NETS[s.id].box; return [pxToX(b[0]) - 10, pxToZ(b[1]) - 10, pxToX(b[2]) + 10, pxToZ(b[3]) + 10]; }
     case 'pad': return [s.obj.x - 170, s.obj.z - 170, s.obj.x + 170, s.obj.z + 170];
     default: return [-HX, -HZ, HX, HZ];
@@ -395,6 +396,7 @@ function select(s, fly = false) {
     show([s.obj.x - s.obj.w / 2, s.obj.z - s.obj.h / 2, s.obj.x + s.obj.w / 2, s.obj.z + s.obj.h / 2], LAYERS.metal.y1 + 0.8);
   }
   sch.setSelection(s);
+  if (document.body.classList.contains('infomin')) { document.body.classList.remove('infomin'); sch.redraw(); }
   redraw();
   renderInfo();
   renderCrumbs();
@@ -503,7 +505,7 @@ function renderInfo() {
         ${d.terms.map((t, i) => `<tr><td><span style="color:#5ee0ff">●</span> ${d.terms.length === 2 ? (i ? 'Dreno/fonte' : 'Fonte/dreno') : `Difusão ${i + 1}`}</td><td>${netLink(t.net)}</td></tr>`).join('')}
         <tr><td>Posição</td><td>${coord((d.rect[0] + d.rect[2]) / 2, (d.rect[1] + d.rect[3]) / 2)}</td></tr>
       </table>
-      <p class="note">O canal fica sob o <b style="color:#e0704f">polissilício</b> que cruza a <b style="color:#b9c45a">difusão p+</b>. Em laranja, o nó da porta; em azul, os nós ligados à fonte e ao dreno (alimentação não é destacada). Clique num nó para segui-lo pela pastilha.</p>` + btns;
+      <p class="note">O canal fica sob o <b style="color:#e0704f">polissilício</b> que cruza a <b style="color:#b9c45a">difusão p+</b>. Em laranja, o nó da porta; em ciano, os nós ligados à fonte e ao dreno (alimentação não é destacada). Clique num nó para segui-lo pela pastilha.</p>` + btns;
   } else if (s.type === 'net') {
     const n = NETS[s.id];
     const b = n.box;
@@ -921,8 +923,10 @@ const _v = new THREE.Vector3();
 function label(text, cls, x, y, z, color, force) {
   _v.set(x, y, z).project(camera);
   if (_v.z > 1 || _v.x < -1.05 || _v.x > 1.05 || _v.y < -1.05 || _v.y > 1.05) return;
-  const sx = (_v.x * 0.5 + 0.5) * window.innerWidth, sy = (-_v.y * 0.5 + 0.5) * window.innerHeight;
-  const w = text.length * (cls === 'block' ? 7.4 : 6.2) + 16, h = cls === 'block' ? 22 : 16;
+  const big = cls === 'block' || cls === 'selbadge';
+  const sx = (_v.x * 0.5 + 0.5) * window.innerWidth;
+  const sy = (-_v.y * 0.5 + 0.5) * window.innerHeight - (cls === 'selbadge' ? 30 : 0); // acima do dispositivo, sem cobri-lo
+  const w = text.length * (big ? 7.4 : 6.2) + 16, h = big ? 22 : 16;
   if (!force) for (const p of placed) if (Math.abs(p[0] - sx) * 2 < p[2] + w && Math.abs(p[1] - sy) * 2 < p[3] + h) return;
   placed.push([sx, sy, w, h]);
   let el = pool[used];
@@ -946,7 +950,7 @@ function updateLabels() {
     const tx = controls.target.x, tz = controls.target.z;
     if (sel.type === 'device' && d < 900) {
       const t = sel.obj;
-      label(`#${t.id} ${SHORT[t.kind]}`, 'mini', (t.rect[0] + t.rect[2]) / 2, y, (t.rect[1] + t.rect[3]) / 2, null, true);
+      label(`#${t.id} · ${KIND[t.kind][0]}`, 'selbadge', (t.rect[0] + t.rect[2]) / 2, y, (t.rect[1] + t.rect[3]) / 2, null, true);
     }
     if (d < 170) for (const t of near('devs', tx, tz, d * 1.1).slice(0, 70)) label(SHORT[t.kind], 'mini', (t.rect[0] + t.rect[2]) / 2, y, (t.rect[1] + t.rect[3]) / 2);
     if (d < 520 && d >= 70) for (const c of near('cells', tx, tz, d * 1.3).slice(0, 80)) label(c.type, 'cell', (c.rect[0] + c.rect[2]) / 2, y, (c.rect[1] + c.rect[3]) / 2);
@@ -1064,6 +1068,22 @@ function writeHash() {
 }
 controls.addEventListener('change', writeHash);
 window.addEventListener('hashchange', readHash);
+
+// ---------------------------------------------------------------------
+//  Tela estreita (celular): painel de navegação sob demanda e painel de
+//  informação como folha recolhível na parte de baixo
+// ---------------------------------------------------------------------
+const topbar = document.getElementById('topbar');
+const narrow = window.matchMedia('(max-width: 760px)');
+const setTop = () => document.documentElement.style.setProperty('--top', `${topbar.offsetHeight + 12}px`);
+new ResizeObserver(setTop).observe(topbar);
+const setNav = (open) => { document.body.classList.toggle('navopen', open); sch.redraw(); };
+document.getElementById('navBtn').addEventListener('click', () => setNav(!document.body.classList.contains('navopen')));
+tree.addEventListener('click', (e) => { if (narrow.matches && e.target.closest('[data-k]')) setNav(false); });
+for (const el of [renderer.domElement, document.getElementById('schcanvas')])
+  el.addEventListener('pointerdown', () => { if (document.body.classList.contains('navopen')) setNav(false); });
+document.getElementById('infoBtn').addEventListener('click', () => { document.body.classList.toggle('infomin'); sch.redraw(); });
+narrow.addEventListener('change', () => { document.body.classList.remove('navopen', 'infomin'); sch.redraw(); });
 
 // ---------------------------------------------------------------------
 //  Laço principal

@@ -126,7 +126,8 @@ mesmo circuito em 2D. A escala abaixo é a altura aproximada da área visível n
   - Cada símbolo fica na posição física dele na pastilha. Um passo de relaxação só afasta os que se sobrepõem (deslocamento mediano de ~4 µm), então os blocos continuam onde estão no chip. Os fios seguem a netlist: árvore geradora mínima de cada nó, com traçado ortogonal e pontos de junção. Os sinais com mais de 28 ligações (clocks, temporização) aparecem como rótulos, como num esquema real; "Todos os fios" desenha também esses fios.
   - *Vizinhança* (botão "Circuito inteiro | Vizinhança", tecla `V`, ou "Esquema da vizinhança" no painel): um esquema limpo só da seleção, desenhado da esquerda para a direita. À esquerda ficam quem aciona as entradas, no meio a seleção e à direita o que está ligado à saída. Para um nó: quem o aciona → quem o recebe. Os fios correm em trilhas verticais com o nome do nó. Ligações que saem da vizinhança viram rótulos. Cada coluna mostra no máximo 32 itens; o excedente é indicado. Clicar num símbolo leva a vizinhança até ele, o que permite andar pelo circuito porta a porta, nos dois níveis.
   - A seleção é a mesma do 3D: o símbolo escolhido aparece em amarelo, o nó da porta em laranja e os de fonte/dreno em ciano. "Foco na seleção" apaga o resto. Passe o mouse para ver o nome dos nós e clique num fio para seguir o sinal. Há também fundo de papel ou escuro.
-- **Dados e fontes** (barra superior): origem de cada dado e bibliografia, como nas seções abaixo.
+- **Dados e fontes** (barra superior): origem de cada dado, licenças e créditos e bibliografia, como nas seções abaixo.
+- **Celular e telas estreitas** (até 760 px): o botão ☰ abre a navegação e as camadas, o painel de informação vira uma folha na parte de baixo (a seta a recolhe) e o minimapa e a ajuda saem da tela. Um dedo move, dois dedos dão zoom e giram.
 - Árvore de navegação, busca (`ULA`, `R7`, `pino 9`, `VDD`, `#1234`, `nó 56`), minimapa com a imagem real das máscaras, escala, altitude e link compartilhável (`#@x,y,dist,incl,azim&s=dev:700`).
 
 ## Dados: máscaras originais e netlist extraída
@@ -251,4 +252,4 @@ As imagens das máscaras e o analisador são de Tim McNerney e Lajos Kintli (400
 CC BY-NC-SA 3.0.
 Por isso o projeto deve continuar **sem fins comerciais**: sem anúncios, cobrança ou venda.
 Este projeto é independente, não é afiliado nem endossado pela Intel, e "Intel" é marca da Intel
-Corporation. O mesmo aviso aparece no rodapé, no canto inferior direito do aplicativo. A origem de cada dado está em "Origem dos dados", abaixo, e na aba "Dados e fontes" do aplicativo.
+Corporation. O mesmo aviso aparece no rodapé, no canto inferior direito do aplicativo, e em "Dados e fontes" → "Licenças e créditos" (em telas com menos de 900 px o rodapé não cabe e o aviso fica só ali). A origem de cada dado está em "Origem dos dados", abaixo, e na aba "Dados e fontes" do aplicativo.

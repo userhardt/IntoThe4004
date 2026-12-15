@@ -242,20 +242,24 @@ export function createSchematic(M, api) {
     const cols = { '-1': left.slice(0, CAP), 0: C, 1: right.slice(0, CAP) };
     const omitted = { '-1': Math.max(0, left.length - CAP), 1: Math.max(0, right.length - CAP) };
 
-    // cópias dos itens, empilhadas em cada coluna
+    // cópias dos itens, empilhadas em cada coluna. Pinos verticais (fonte/dreno, carga, capacitor)
+    // ganham espaço extra no vão, para o rótulo do nó não cair sobre o vizinho nem sobre os fios.
     const items = [], colOf = new Map();
-    const GAP = 3 * U;
+    const hasDir = (it, d) => it.pins.some((p) => p.dir === d);
+    const gapBetween = (a, b) => 3 * U + (hasDir(a, 'D') ? 2.6 * U : 0) + (hasDir(b, 'U') ? 2.6 * U : 0);
     for (const c of [-1, 0, 1]) {
       const list = cols[c];
-      const tot = list.reduce((a, it) => a + 2 * it.hh, 0) + GAP * Math.max(0, list.length - 1);
+      let tot = 0;
+      list.forEach((it, i) => { tot += 2 * it.hh + (i ? gapBetween(list[i - 1], it) : 0); });
       let y = -tot / 2;
-      for (const src of list) {
+      list.forEach((src, i) => {
+        if (i) y += gapBetween(list[i - 1], src);
         const it = { ...src, src, pins: [] };
         it.pins = src.pins.map((p) => ({ ...p, it }));
-        it.y = Math.round(y + src.hh); y += 2 * src.hh + GAP;
+        it.y = Math.round(y + src.hh); y += 2 * src.hh;
         colOf.set(it, c);
         items.push(it);
-      }
+      });
     }
     // nós e canais
     const netPins = new Map();
@@ -273,7 +277,8 @@ export function createSchematic(M, api) {
     const meanY = (n) => netPins.get(n).reduce((a, p) => a + p.it.y + p.dy, 0) / netPins.get(n).length;
     for (const k in chanNets) chanNets[k].sort((a, b) => meanY(a) - meanY(b));
     const TRK = 1.5 * U;
-    const colW = (c) => cols[c].reduce((a, it) => Math.max(a, 2 * it.hw), 0);
+    // largura mínima de coluna: deixa espaço para o título dela (desenhado em tamanho de tela)
+    const colW = (c) => (cols[c].length ? Math.max(12 * U, cols[c].reduce((a, it) => Math.max(a, 2 * it.hw), 0)) : 0);
     const chanW = (k) => (chanNets[k].length + 1) * TRK + 3 * U;
     const xs = {};
     let x = 0;
@@ -293,16 +298,25 @@ export function createSchematic(M, api) {
       else if (it.t === 'cell') L.byCell.set(it.c.id, it);
       else L.byPad.set(it.p, it);
     }
-    // fios: cada pino sai reto até a trilha do canal; a trilha liga todos na vertical
+    // fios: cada pino sai reto até a trilha do canal; a trilha liga todos na vertical. Um pino
+    // virado para o lado oposto ao da trilha (ex.: saída à direita, trilha à esquerda) contorna o
+    // próprio símbolo por cima ou por baixo, em vez de atravessá-lo.
     for (const [n, ch] of netChan) {
       const pins = netPins.get(n);
       const tx = Math.round(xs[`ch${ch}`] - shift + (chanNets[ch].indexOf(n) + 1) * TRK);
       const segs = [], dotPts = [];
+      const yMean = meanY(n);
       let y0 = Infinity, y1 = -Infinity;
-      const joins = pins.map((p) => { const [sx, sy] = stubPt(p); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); return [sx, sy]; });
-      pins.forEach((p, i) => { const [sx, sy] = joins[i]; segs.push(p.x, p.y, sx, sy, tx, sy, tx, sy, tx, sy); });
+      const joins = pins.map((p) => {
+        const [sx, sy] = stubPt(p);
+        const away = (p.dir === 'R' && tx < p.x) || (p.dir === 'L' && tx > p.x);
+        const yb = away ? Math.round(p.it.y + (yMean >= p.it.y ? 1 : -1) * (p.it.hh + 1.2 * U)) : sy;
+        y0 = Math.min(y0, yb); y1 = Math.max(y1, yb);
+        return [sx, sy, yb];
+      });
+      pins.forEach((p, i) => { const [sx, sy, yb] = joins[i]; segs.push(p.x, p.y, sx, sy, sx, yb, tx, yb, tx, yb); });
       segs.push(tx, y0, tx, y0, tx, y0, tx, y1, tx, y1);
-      for (const [, sy] of joins) if (sy > y0 + 0.5 && sy < y1 - 0.5) dotPts.push(tx, sy);
+      for (const [, , yb] of joins) if (yb > y0 + 0.5 && yb < y1 - 0.5) dotPts.push(tx, yb);
       const box = [Math.min(tx, ...pins.map((p) => p.x)), y0, Math.max(tx, ...pins.map((p) => p.x)), y1];
       L.edges.set(n, { pins, segs, deg: new Uint16Array(pins.length), dotPts, box });
       L.trunks.push({ x: tx, y: y0, net: n });
@@ -311,16 +325,17 @@ export function createSchematic(M, api) {
     let top = 0, bottom = 0;
     for (const it of items) { top = Math.min(top, it.y - it.hh); bottom = Math.max(bottom, it.y + it.hh); }
     const heads = netMode ? { '-1': 'Acionam o nó', 1: 'Recebem o nó' } : { '-1': 'Acionam as entradas', 0: 'Seleção', 1: 'Ligados à saída' };
+    const shorts = netMode ? { '-1': 'Acionam', 1: 'Recebem' } : { '-1': 'Entradas', 0: 'Seleção', 1: 'Saída' };
     for (const c of [-1, 0, 1]) {
       if (!heads[c] || (!cols[c].length && c !== 0)) continue;
-      L.texts.push({ x: xs[`col${c}`] - shift, y: top - 4.5 * U, text: heads[c], head: true });
+      L.texts.push({ x: xs[`col${c}`] - shift, y: top - 6 * U, text: heads[c], short: shorts[c], head: true });
       if (omitted[c]) L.texts.push({ x: xs[`col${c}`] - shift, y: bottom + 3 * U, text: `+${omitted[c]} não mostrados` });
     }
     let bx0 = Infinity, bx1 = -Infinity;
     for (const it of items) { bx0 = Math.min(bx0, it.x - it.hw - 3 * U); bx1 = Math.max(bx1, it.x + it.hw + 3 * U); }
     for (const t of L.trunks) { bx0 = Math.min(bx0, t.x - 2 * U); bx1 = Math.max(bx1, t.x + 2 * U); }
     if (!items.length) { bx0 = -100; bx1 = 100; }
-    L.bounds = [bx0 - 8 * U, top - 8 * U, bx1 + 8 * U, bottom + 6 * U];
+    L.bounds = [bx0 - 8 * U, top - 9.5 * U, bx1 + 8 * U, bottom + 6 * U];
     L.counts = { left: left.length, right: right.length };
     L.netMode = netMode;
     return L;
@@ -464,11 +479,19 @@ export function createSchematic(M, api) {
   let anim = null, raf = 0, sel = null, hl = { active: false }, hov = null, hovPath = null;
 
   const invalidate = () => { if (!raf && visible) raf = requestAnimationFrame(render); };
+  // área livre do canvas: descontada a barra de ferramentas, os painéis laterais e, em tela
+  // estreita, o painel de informação como folha na parte de baixo
+  const box = (id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r && r.width && r.height ? r : null; };
   function insets() {
     const W = canvas.clientWidth, H = canvas.clientHeight;
-    const l = document.getElementById('left')?.getBoundingClientRect(), r = document.getElementById('right')?.getBoundingClientRect();
-    const left = l && l.width ? l.right + 8 : 0, right = r && r.width ? W - r.left + 8 : 0;
-    const top = 100, bottom = 12;
+    const l = box('left'), r = box('right'), bar = box('schbar');
+    let left = 0, right = 0, bottom = 12;
+    const top = bar ? bar.bottom + 10 : 100;
+    if (r && r.width > W * 0.6) bottom = Math.max(12, H - r.top + 8);
+    else {
+      if (l && l.right < W * 0.5) left = l.right + 8; // painel de navegação por cima de tudo (tela estreita) não conta
+      if (r) right = W - r.left + 8;
+    }
     return { W, H, left, right, top, bottom, cx: (left + W - right) / 2, cy: (top + H - bottom) / 2, vw: Math.max(200, W - left - right), vh: Math.max(160, H - top - bottom) };
   }
   let IN = null;
@@ -620,12 +643,27 @@ export function createSchematic(M, api) {
     // vizinhança: títulos das colunas e nome do nó no topo de cada trilha
     if (L.local) {
       ctx.textAlign = 'center';
+      // os títulos têm tamanho de tela e as colunas, tamanho de mundo: com pouco zoom, o título
+      // encolhe, passa para a forma curta e, no limite, some, mas nunca encosta no vizinho
+      const headX = L.texts.filter((t) => t.head).map((t) => toScreen(t.x, t.y)[0]);
+      const room = (sx) => headX.reduce((a, hx) => (hx === sx ? a : Math.min(a, Math.abs(hx - sx))), Infinity) - 14;
       for (const t of L.texts) {
         const s = vis(t.x, t.y, 200);
         if (!s) continue;
-        ctx.font = t.head ? '600 12.5px "Segoe UI", system-ui, sans-serif' : 'italic 11px "Segoe UI", sans-serif';
-        ctx.fillStyle = t.head ? T.text : T.muted;
-        ctx.fillText(t.text, s[0], s[1]);
+        if (!t.head) {
+          ctx.font = 'italic 11px "Segoe UI", sans-serif'; ctx.fillStyle = T.muted;
+          ctx.fillText(t.text, s[0], s[1]);
+          continue;
+        }
+        const max = room(s[0]);
+        let text = t.text, size = 12.5;
+        ctx.font = `600 ${size}px "Segoe UI", system-ui, sans-serif`;
+        let w = ctx.measureText(text).width;
+        if (w > max) { size = Math.max(9, size * max / w); ctx.font = `600 ${size}px "Segoe UI", system-ui, sans-serif`; w = ctx.measureText(text).width; }
+        if (w > max) { text = t.short; size = 12.5; ctx.font = `600 ${size}px "Segoe UI", system-ui, sans-serif`; w = ctx.measureText(text).width; }
+        if (w > max) { size = size * max / w; if (size < 8) continue; ctx.font = `600 ${size}px "Segoe UI", system-ui, sans-serif`; }
+        ctx.fillStyle = T.text;
+        ctx.fillText(text, s[0], s[1]);
       }
       if (k > 0.5) {
         ctx.font = '10px Consolas, monospace';
@@ -658,8 +696,8 @@ export function createSchematic(M, api) {
       ctx.font = `600 ${Math.min(14, Math.max(10, 22 * k))}px Consolas, monospace`; ctx.textAlign = 'center'; ctx.fillStyle = T.text;
       for (const it of L.items) if (it.t === 'pad') { const s = vis(it.x, it.y, 40); if (s) ctx.fillText(it.p.pin.n ? `${it.p.pin.name}` : 'G', s[0], s[1]); }
     }
-    // rótulos de sinais globais
-    if (k > 0.9) {
+    // rótulos de sinais globais (na vizinhança, que é pequena e espaçada, aparecem mais cedo)
+    if (k > 0.9 || (L.local && k > 0.4)) {
       ctx.font = '10.5px Consolas, monospace'; ctx.fillStyle = T.flag;
       for (const q of B.flags) {
         const [ux, uy] = DIRV[q.dir];
@@ -681,7 +719,7 @@ export function createSchematic(M, api) {
       }
     }
     // símbolos
-    if (k > 0.85) {
+    if (k > 0.85 || (L.local && k > 0.4)) {
       for (const it of L.items) {
         if (it.t === 'pad') continue;
         const s = vis(it.x, it.y, 80);
@@ -689,8 +727,9 @@ export function createSchematic(M, api) {
         if (it.t === 'cell') {
           ctx.font = '600 10.5px "Segoe UI", sans-serif'; ctx.fillStyle = T.muted; ctx.textAlign = 'center';
           ctx.fillText(it.lg.name, s[0] - 0.3 * U * k, s[1] - (it.hh + 0.6 * U) * k);
-          if (it.lg.sym === 'aoi' && k > 1.4) { ctx.font = '10px Consolas, monospace'; ctx.fillStyle = T.text; ctx.fillText(it.lg.expr, s[0] - 0.3 * U * k, s[1] + (it.hh + 0.7 * U) * k); }
-          if (k > 2.2) {
+          if (it.lg.sym === 'aoi' && (k > 1.4 || L.local)) { ctx.font = '10px Consolas, monospace'; ctx.fillStyle = T.text; ctx.fillText(it.lg.expr, s[0] - 0.3 * U * k, s[1] + (it.hh + 0.7 * U) * k); }
+          // letra de cada entrada junto do pino, para ler a expressão (A, B, C…) no desenho
+          if (k > 2.2 || (L.local && 1.6 * U * k >= 10)) {
             ctx.font = '9.5px Consolas, monospace'; ctx.fillStyle = T.muted; ctx.textAlign = 'left';
             for (const q of it.pins) if (q.letter) ctx.fillText(q.letter, s[0] + (q.dx / U + 0.95) * U * k, s[1] + q.dy * k);
           }
@@ -963,6 +1002,7 @@ export function createSchematic(M, api) {
     centerOn,
     fit,
     zoom(f) { IN = insets(); zoomAt(IN.cx, IN.cy, f); },
+    redraw: invalidate, // a área livre mudou (painéis abertos ou fechados em tela estreita)
     describeCell(c) { return LOGIC[c.id]; },
     letter,
   };

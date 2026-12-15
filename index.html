@@ -84,6 +84,7 @@
   </div>
 
   <header id="topbar">
+    <button id="navBtn" class="iconbtn" title="Navegação e camadas" aria-label="Navegação e camadas">☰</button>
     <div class="brand"><span class="chipicon"></span><b>Into the 4004</b><span class="sub">Explorador 3D</span></div>
     <nav id="crumbs"></nav>
     <div id="viewsw" class="seg" title="Alternar entre a pastilha em 3D e o esquema elétrico (tecla E)">
@@ -111,6 +112,7 @@
   </aside>
 
   <aside id="right" class="panel">
+    <button id="infoBtn" class="iconbtn" title="Recolher ou abrir o painel" aria-label="Recolher ou abrir o painel de informação"></button>
     <div id="info"></div>
   </aside>
 
@@ -132,6 +134,14 @@
       </tbody></table>
       <p><b>Interpretações deste projeto, sem fonte externa:</b> a classificação dos dispositivos pela conectividade (chaveamento, carga, pull-up, passagem, capacitor, ESD), o reconhecimento das portas lógicas e das suas expressões (NOT, NOR, AOI), o W/L estimado, as alturas aproximadas das camadas e o desenho do esquema elétrico.</p>
       <p><b>Software:</b> Three.js r160 (MIT), incluído em <code>vendor/three/</code>.</p>
+      <h3>Licenças e créditos</h3>
+      <ul>
+        <li>Máscaras do 4004: © Intel Corporation, <a href="data/LICENSE-masks.txt" target="_blank" rel="noopener">licença Creative Commons de uso não comercial</a>.</li>
+        <li>Imagens e analisador: T. McNerney e L. Kintli, <a href="https://www.4004.com/research/mcs4/" target="_blank" rel="noopener">4004.com</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noopener">CC BY-NC-SA 3.0</a>.</li>
+        <li>Dados derivados (<code>data/masks.json</code>, <code>data/netlist.json</code>): CC BY-NC-SA 3.0.</li>
+        <li>Projeto independente, sem fins comerciais, não afiliado nem endossado pela Intel. "Intel" é marca da Intel Corporation.</li>
+        <li>Código: <a href="LICENSE.txt" target="_blank" rel="noopener">licença MIT</a>. Desenvolvido por <a href="https://github.com/userhardt" target="_blank" rel="noopener">Daniel Hardt Lima</a> • Coautoria: Claude Opus 5.5.</li>
+      </ul>
       <h3>Bibliografia</h3>
       <ul><li>McNerney, T.; Kintli, L. <i>Complete artwork, schematics and simulator for the Intel MCS-4 (4004 family)</i>. <i>The Intel 4004 Microprocessor</i>, 4004.com. <a href="https://www.4004.com/research/mcs4/" target="_blank" rel="noopener">https://www.4004.com/research/mcs4/</a> (licença <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noopener">CC BY-NC-SA 3.0</a>)</li><li>Intel Corporation. <i>License of Intel Corporation's 4004 microprocessor historical material</i> (licença Creative Commons de uso não comercial). Cópia em <code>data/LICENSE-masks.txt</code>.</li><li>Wikipedia. <i>Intel 4004</i>. <a href="https://en.wikipedia.org/wiki/Intel_4004" target="_blank" rel="noopener">https://en.wikipedia.org/wiki/Intel_4004</a></li><li>The Chip Letter. <i>The Strangeness of the Intel 4004</i>. <a href="https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004" target="_blank" rel="noopener">https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004</a></li></ul>
     </div>
