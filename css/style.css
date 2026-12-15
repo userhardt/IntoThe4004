@@ -33,7 +33,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 /* ---------- painéis ---------- */
 .panel { position: fixed; top: 60px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(10px); z-index: 5; overflow: auto; }
 #left { left: 12px; width: 268px; bottom: 12px; padding: 4px 0; }
-#right { right: 12px; width: 340px; max-height: calc(100% - 400px); padding: 14px 16px; }
+#right { right: 12px; width: 340px; max-height: max(220px, calc(100% - 400px)); padding: 14px 16px; }
 .panel section { padding: 6px 12px 10px; border-bottom: 1px solid var(--line); }
 .panel section:last-child { border-bottom: 0; }
 .panel h3 { margin: 6px 0 8px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
@@ -132,8 +132,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 #schlegend svg.wr circle { fill: #5f9dff; }
 
 body.sch #labels, body.sch #hud, body.sch #minimap, body.sch #help, body.sch #layersSec { display: none; }
-body.sch #right { max-height: calc(100% - 460px); }
+body.sch #right { max-height: max(220px, calc(100% - 460px)); }
 @media (max-width: 1100px) { #schbar { right: 314px; max-width: calc(100% - 606px); } #schlegend { display: none; } }
+/* telas baixas: minimapa menor, sem a ajuda, e o painel de informação nunca some */
+@media (max-height: 720px) {
+  #minimap { width: 160px; height: 120px; }
+  #help { display: none; }
+  #right { max-height: max(220px, calc(100% - 340px)); }
+  body.sch #right { max-height: max(220px, calc(100% - 460px)); }
+}
 #schhint { flex-basis: 100%; font-size: 12px; color: var(--muted); }
 #schhint[hidden] { display: none; }
 

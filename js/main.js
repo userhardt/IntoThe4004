@@ -104,6 +104,10 @@ controls.maxDistance = 90000;
 controls.maxPolarAngle = 1.42;
 controls.zoomSpeed = 1.3;
 controls.screenSpacePanning = false;
+// A cena 3D só é redesenhada quando algo muda (câmera, voo, cursor, seleção, camadas).
+let dirty = true;
+const redraw = () => { dirty = true; };
+controls.addEventListener('change', redraw);
 const HOME = { target: new THREE.Vector3(0, 0, 0), dist: 34000, polar: 0.92, azim: 0.42 };
 function placeCamera(target, dist, polar, azim) {
   controls.target.copy(target);
@@ -283,6 +287,7 @@ function flyTo(target, dist, polar) {
 function flyToRect(r, polar) { flyTo(new THREE.Vector3((r[0] + r[2]) / 2, 0, (r[1] + r[3]) / 2), distForRect(r), polar); }
 function updateFlight(now) {
   if (!flight) return;
+  dirty = true;
   const f = flight;
   const u = Math.min(1, (now - f.t0) / f.dur);
   const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
@@ -338,6 +343,7 @@ function setView(v, { fly = true } = {}) {
   sch.setVisible(v === 'sch');
   if (v === '3d') {
     hoverBox.visible = false;
+    redraw();
     if (fly && ['device', 'cell', 'net', 'pad', 'block', 'row'].includes(sel.type)) flyToRect(rectOf(sel));
     else if (fly && sel.type === 'package') flyTo(HOME.target, HOME.dist, HOME.polar);
   }
@@ -389,6 +395,7 @@ function select(s, fly = false) {
     show([s.obj.x - s.obj.w / 2, s.obj.z - s.obj.h / 2, s.obj.x + s.obj.w / 2, s.obj.z + s.obj.h / 2], LAYERS.metal.y1 + 0.8);
   }
   sch.setSelection(s);
+  redraw();
   renderInfo();
   renderCrumbs();
   markTree();
@@ -670,9 +677,9 @@ LAYER_UI.forEach(([name, color, on, fn], i) => {
   layersDiv.appendChild(l);
   fn(on);
 });
-layersDiv.addEventListener('change', (e) => { const i = +e.target.dataset.i; LAYER_UI[i][3](e.target.checked); });
+layersDiv.addEventListener('change', (e) => { const i = +e.target.dataset.i; LAYER_UI[i][3](e.target.checked); redraw(); });
 const exag = document.getElementById('exag'), exVal = document.getElementById('exVal');
-exag.addEventListener('input', () => { exVal.textContent = `${exag.value}×`; setExaggeration(+exag.value); });
+exag.addEventListener('input', () => { exVal.textContent = `${exag.value}×`; setExaggeration(+exag.value); redraw(); });
 
 // ---------------------------------------------------------------------
 //  Busca
@@ -739,17 +746,102 @@ function planeHit(y) {
   return raycaster.ray.intersectPlane(plane, p) ? p : null;
 }
 const camDist = () => camera.position.distanceTo(controls.target);
+// Seleção sob o cursor sem o raycast do Three.js, que testaria uma a uma as ~113 mil instâncias.
+// Uma grade (CSR) guarda, para cada célula de 16 px da máscara, os retângulos que a tocam; o raio
+// percorre só as células que atravessa (DDA), da mais próxima para a mais distante, e para assim
+// que nenhuma caixa à frente pode estar mais perto que o acerto encontrado.
+const PICK_CELL = 16;
+const PICK_LAYERS = [
+  { key: 'device', y0: 0, y1: LAYERS.poly.y1 + 0.08, mesh: devPick, arr: LYR.gate },
+  ...['metal', 'contact', 'poly', 'buried', 'diff'].map((k) => ({ key: k, y0: LAYERS[k].y0, y1: LAYERS[k].y1, mesh: layerMeshes[k], arr: LYR[k] })),
+];
+for (const L of PICK_LAYERS) L.stamp = new Uint32Array(L.arr.length / 5);
+const PCOLS = Math.ceil(M.width / PICK_CELL) + 1, PROWS = Math.ceil(M.height / PICK_CELL) + 1;
+const pickGrid = (() => {
+  const N = PCOLS * PROWS, start = new Uint32Array(N + 1);
+  const each = (fn) => PICK_LAYERS.forEach((L, li) => {
+    const a = L.arr;
+    for (let i = 0, r = 0; i < a.length; i += 5, r++) {
+      const i0 = Math.floor(a[i] / PICK_CELL), i1 = Math.min(PCOLS - 1, Math.floor(a[i + 2] / PICK_CELL));
+      const j0 = Math.floor(a[i + 1] / PICK_CELL), j1 = Math.min(PROWS - 1, Math.floor(a[i + 3] / PICK_CELL));
+      for (let cj = j0; cj <= j1; cj++) for (let ci = i0; ci <= i1; ci++) fn(cj * PCOLS + ci, (li << 20) | r);
+    }
+  });
+  each((c) => { start[c + 1]++; });
+  for (let c = 0; c < N; c++) start[c + 1] += start[c];
+  const fill = start.slice(0, N), items = new Uint32Array(start[N]);
+  each((c, v) => { items[fill[c]++] = v; });
+  return { start, items };
+})();
+let pickMark = 0;
+// distância do raio até uma caixa alinhada aos eixos (método das placas); Infinity se não acerta.
+// Com a câmera dentro da caixa só a face de trás está à frente: ela não é desenhada e é ignorada,
+// como no raycast do Three.js (material FrontSide).
+function rayBox(o, d, x0, y0, z0, x1, y1, z1) {
+  let t0 = -Infinity, t1 = Infinity;
+  for (const [ov, dv, a, b] of [[o.x, d.x, x0, x1], [o.y, d.y, y0, y1], [o.z, d.z, z0, z1]]) {
+    if (Math.abs(dv) < 1e-12) { if (ov < a || ov > b) return Infinity; continue; }
+    let ta = (a - ov) / dv, tb = (b - ov) / dv;
+    if (ta > tb) [ta, tb] = [tb, ta];
+    if (ta > t0) t0 = ta;
+    if (tb < t1) t1 = tb;
+    if (t0 > t1) return Infinity;
+  }
+  return t0 >= 0 ? t0 : Infinity;
+}
 // devolve {type:'device', obj} ou {type:'net', id} sob o cursor
 function pickObject() {
   if (camDist() > 3200) return null;
-  const targets = [devPick, ...['metal', 'contact', 'poly', 'buried', 'diff'].map((k) => layerMeshes[k]).filter((m) => m.visible && !(m === layerMeshes.metal && MATS.metal.transparent))];
-  const hits = raycaster.intersectObjects(targets, false);
-  if (!hits.length) return null;
-  const h = hits[0];
-  const own = h.object.userData.arr[h.instanceId * 5 + 4];
-  if (h.object === devPick) return { type: 'device', obj: DEV[own] };
-  if (own === 0xffff || !NETS[own]) return null;
-  return { type: 'net', id: own, layer: h.object.userData.layer };
+  const o = raycaster.ray.origin, d = raycaster.ray.direction;
+  const active = PICK_LAYERS.map((L) => L.mesh.visible && !(L.key === 'metal' && MATS.metal.transparent));
+  // trecho do raio dentro da faixa das camadas (0 ≤ y ≤ topo), em px da máscara. Com a câmera rente
+  // à pastilha ela pode estar dentro dessa faixa, e o raio pode até subir.
+  const yTop = 3 * EX;
+  let tA, tB;
+  if (o.y > yTop) {
+    if (d.y > -1e-9) return null; // acima de tudo e sem descer
+    tA = (yTop - o.y) / d.y; tB = -o.y / d.y;
+  } else {
+    tA = 0;
+    tB = d.y < -1e-9 ? -o.y / d.y : d.y > 1e-9 ? (yTop - o.y) / d.y : Infinity;
+  }
+  tB = Math.min(tB, tA + 8000); // raio quase horizontal: até 8 mm bastam
+  const u0 = (o.x + d.x * tA + HX) / S, v0 = (o.z + d.z * tA + HZ) / S;
+  const du = d.x * (tB - tA) / S, dv = d.z * (tB - tA) / S;
+  const tAt = (s) => tA + s * (tB - tA);
+  pickMark++;
+  let best = Infinity, hit = -1, hitLayer = -1;
+  const { start, items } = pickGrid;
+  let ci = Math.floor(u0 / PICK_CELL), cj = Math.floor(v0 / PICK_CELL);
+  const ce = Math.floor((u0 + du) / PICK_CELL), cje = Math.floor((v0 + dv) / PICK_CELL);
+  const su = Math.sign(du), sv = Math.sign(dv);
+  const tdu = su ? PICK_CELL / Math.abs(du) : Infinity, tdv = sv ? PICK_CELL / Math.abs(dv) : Infinity;
+  let tmu = su ? (su > 0 ? (ci + 1) * PICK_CELL - u0 : u0 - ci * PICK_CELL) / Math.abs(du) : Infinity;
+  let tmv = sv ? (sv > 0 ? (cj + 1) * PICK_CELL - v0 : v0 - cj * PICK_CELL) / Math.abs(dv) : Infinity;
+  for (let steps = 0; steps < 4096; steps++) {
+    if (ci >= 0 && cj >= 0 && ci < PCOLS && cj < PROWS) {
+      const c = cj * PCOLS + ci;
+      for (let k = start[c]; k < start[c + 1]; k++) {
+        const e = items[k], li = e >>> 20, r = e & 0xfffff;
+        if (!active[li]) continue;
+        const L = PICK_LAYERS[li];
+        if (L.stamp[r] === pickMark) continue;
+        L.stamp[r] = pickMark;
+        const a = L.arr, i = r * 5;
+        const t = rayBox(o, d, pxToX(a[i]), L.y0 * EX, pxToZ(a[i + 1]), pxToX(a[i + 2]), L.y1 * EX, pxToZ(a[i + 3]));
+        if (t < best) { best = t; hit = a[i + 4]; hitLayer = li; }
+      }
+    }
+    if (ci === ce && cj === cje) break;
+    let s;
+    if (tmu < tmv) { s = tmu; tmu += tdu; ci += su; } else { s = tmv; tmv += tdv; cj += sv; }
+    if (s > 1 || best <= tAt(s)) break; // a próxima célula começa depois do acerto
+  }
+  if (hitLayer < 0) return null;
+  const L = PICK_LAYERS[hitLayer];
+  if (L.key === 'device') return { type: 'device', obj: DEV[hit] };
+  if (hit === 0xffff || !NETS[hit]) return null;
+  return { type: 'net', id: hit, layer: L.key };
 }
 let moveQueued = null;
 renderer.domElement.addEventListener('pointermove', (e) => { moveQueued = e; });
@@ -799,6 +891,7 @@ function handleClick(fly) {
 }
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+R, Ctrl+E, Ctrl+± ficam com o navegador
   if (e.key === 'e' || e.key === 'E') { setView(view === 'sch' ? '3d' : 'sch'); return; }
   if (view === 'sch') {
     if (e.key === '+' || e.key === '=') sch.zoom(1.8);
@@ -979,14 +1072,18 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  redraw();
 });
 function frame(now) {
   requestAnimationFrame(frame);
   updateFlight(now);
-  if (!flight) controls.update();
+  if (!flight) controls.update(); // com amortecimento, dispara 'change' (redraw) enquanto a câmera se move
   controls.target.x = THREE.MathUtils.clamp(controls.target.x, -12000, 12000);
   controls.target.z = THREE.MathUtils.clamp(controls.target.z, -7000, 7000);
   if (view === 'sch') return; // o esquema desenha a si mesmo; a cena 3D fica parada
+  if (moveQueued) { processMove(); dirty = true; }
+  if (!dirty) return; // nada mudou: não redesenha
+  dirty = false;
   const d = camDist();
   const fill = THREE.MathUtils.smoothstep(d, 900, 3600) * 0.42;
   const lineA = THREE.MathUtils.smoothstep(d, 300, 1100) * 0.9;
@@ -996,7 +1093,6 @@ function frame(now) {
     o.fill.opacity = isSel ? Math.max(fill, 0.12) : focus ? Math.min(fill, 0.06) : fill;
     o.line.opacity = lineA;
   }
-  processMove();
   renderer.render(scene, camera);
   updateLabels();
   updateHud();
