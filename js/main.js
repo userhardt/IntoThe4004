@@ -424,7 +424,10 @@ function select(s, fly = false) {
     show([s.obj.x - s.obj.w / 2, s.obj.z - s.obj.h / 2, s.obj.x + s.obj.w / 2, s.obj.z + s.obj.h / 2], LAYERS.metal.y1 + 0.8);
   }
   sch.setSelection(s);
-  document.body.classList.remove('infomin'); // nova seleção: a folha de informação reabre (tela estreita)
+  // Tela estreita: no 3D, uma nova seleção reabre a folha de informação. No esquema, a folha
+  // recolhida continua recolhida, para o desenho não encolher a cada toque; a faixa recolhida
+  // ainda mostra o tipo e o nome da seleção, e a seta a abre.
+  if (view !== 'sch') document.body.classList.remove('infomin');
   redraw();
   renderInfo();
   renderCrumbs();
