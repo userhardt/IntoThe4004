@@ -176,7 +176,20 @@ body.sch #right { max-height: max(220px, calc(100% - 460px)); }
   #infoBtn { display: inline-flex; }
   #hud { left: 8px; top: var(--top, 100px); bottom: auto; gap: 10px; }
   #minimap, #help, #schlegend { display: none; }
-  #schbar { left: 8px; right: 8px; width: auto; max-width: none; top: calc(var(--top, 100px) - 2px); }
+  /* barra do esquema compacta: sem o texto de ajuda, sobra altura para o desenho */
+  #schbar { left: 8px; right: 8px; width: auto; max-width: none; top: calc(var(--top, 100px) - 2px); gap: 6px 10px; padding: 5px 8px; font-size: 12px; }
+  #schbar .seg button { padding: 4px 9px; }
+  #schhint { display: none; }
+  /* "Dados e fontes": cada linha da tabela vira um cartão, com o nome da coluna antes de cada dado */
+  #sources { padding: 10px; }
+  #sources .sbox { padding: 16px 16px 20px; max-height: calc(100vh - 20px); }
+  #sources thead { display: none; }
+  #sources table, #sources tbody, #sources tr, #sources td { display: block; width: auto !important; }
+  #sources tr { padding: 8px 0; border-bottom: 1px solid rgba(140, 160, 210, 0.25); }
+  #sources td { border: 0; padding: 2px 0; }
+  #sources td:first-child { font-weight: 600; }
+  #sources td[data-label]:not(:first-child)::before { content: attr(data-label) ': '; color: #8d97ad; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+  #sources code { word-break: break-all; }
 }
 @media (max-width: 420px) { .brand b { display: none; } .srcbtn { padding: 5px 9px; } }
 

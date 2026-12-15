@@ -847,13 +847,29 @@ export function createSchematic(M, api) {
     } else tip.style.display = 'none';
   }
 
-  let drag = null, moved = false, moveEv = null;
+  // Mouse: arrastar move, roda dá zoom. Toque: um dedo move, dois dedos dão zoom (pinça) e movem
+  // juntos; soltar depois de uma pinça não vira clique; dois toques rápidos centralizam.
+  let drag = null, moved = false, moveEv = null, pinch = null, multi = false, lastTap = null;
+  const ptrs = new Map();
+  const two = () => { const [a, b] = [...ptrs.values()]; return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
   canvas.addEventListener('pointerdown', (e) => {
-    drag = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
-    moved = false; anim = null;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.setPointerCapture(e.pointerId);
+    anim = null;
+    if (ptrs.size === 1) { drag = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; moved = false; multi = false; }
+    else if (ptrs.size === 2) { multi = true; drag = null; pinch = two(); tip.style.display = 'none'; }
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && ptrs.size >= 2) {
+      const p = two();
+      view.x -= (p.mx - pinch.mx) / view.k;
+      view.y -= (p.my - pinch.my) / view.k;
+      zoomAt(p.mx, p.my, p.d / pinch.d);
+      pinch = p;
+      return;
+    }
+    if (multi) return; // ainda há um dedo na tela depois da pinça
     if (drag) {
       const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
       if (Math.hypot(dx, dy) > 4) moved = true;
@@ -868,12 +884,26 @@ export function createSchematic(M, api) {
     });
     moveEv = e;
   });
-  canvas.addEventListener('pointerup', (e) => {
+  const release = (e) => {
+    ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) pinch = null;
+    const wasMulti = multi;
+    if (!ptrs.size) multi = false;
     const was = drag;
     drag = null;
-    if (!was || moved || e.button !== 0) return;
+    return !wasMulti && was;
+  };
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('pointerup', (e) => {
+    if (!release(e) || moved || e.button !== 0) return;
     const s = selOf(pickAt(e.clientX, e.clientY));
     if (s) api.onSelect(s, false);
+    if (e.pointerType === 'touch') {
+      const now = performance.now();
+      const dbl = !!lastTap && now - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30;
+      lastTap = dbl ? null : { t: now, x: e.clientX, y: e.clientY };
+      if (dbl && s) centerOn(s);
+    }
   });
   canvas.addEventListener('pointerleave', () => { setHover(null); });
   canvas.addEventListener('dblclick', (e) => {
@@ -975,7 +1005,7 @@ export function createSchematic(M, api) {
   document.getElementById('schPaper').addEventListener('change', (e) => { theme = e.target.checked ? 'paper' : 'dark'; root.classList.toggle('dark', theme === 'dark'); invalidate(); });
   document.getElementById('schFit').addEventListener('click', fit);
 
-  let fitted = false;
+  let fitted = false, lastInsets = '';
   return {
     get level() { return level; },
     setLevel,
@@ -1002,7 +1032,15 @@ export function createSchematic(M, api) {
     centerOn,
     fit,
     zoom(f) { IN = insets(); zoomAt(IN.cx, IN.cy, f); },
-    redraw: invalidate, // a área livre mudou (painéis abertos ou fechados em tela estreita)
+    // a área livre do canvas mudou (folha de informação, barra superior): redesenha e, se a
+    // vizinhança está aberta, reenquadra nela
+    insetsChanged() {
+      if (!visible) return;
+      const I = insets(), key = `${I.left}|${I.right}|${Math.round(I.top)}|${Math.round(I.bottom)}|${I.W}|${I.H}`;
+      if (key === lastInsets) return;
+      lastInsets = key;
+      if (nbMode && local) goTo(local.bounds, 5); else invalidate();
+    },
     describeCell(c) { return LOGIC[c.id]; },
     letter,
   };

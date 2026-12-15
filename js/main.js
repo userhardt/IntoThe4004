@@ -117,6 +117,33 @@ function placeCamera(target, dist, polar, azim) {
 }
 placeCamera(HOME.target, HOME.dist, HOME.polar, HOME.azim);
 
+// Tela estreita (celular): a barra superior e a folha de informação cobrem parte da cena. A área
+// livre entre elas passa a ser o centro da vista (setViewOffset desloca a projeção, e o alvo da
+// câmera aparece no meio dessa área); voos e vista inicial são enquadrados nela.
+const narrow = window.matchMedia('(max-width: 760px)');
+const touch = window.matchMedia('(pointer: coarse)').matches;
+function freeArea() {
+  const W = window.innerWidth, H = window.innerHeight;
+  if (!narrow.matches) return { W, H, top: 0, bottom: H };
+  const top = document.getElementById('topbar').getBoundingClientRect().bottom;
+  const r = document.getElementById('right').getBoundingClientRect();
+  return { W, H, top, bottom: Math.max(top + 120, r.height ? r.top - 6 : H) };
+}
+function updateViewOffset() {
+  const a = freeArea();
+  const dy = Math.round(a.H / 2 - (a.top + a.bottom) / 2);
+  if (Math.abs(dy) < 1) camera.clearViewOffset();
+  else camera.setViewOffset(a.W, a.H, 0, dy, a.W, a.H);
+  camera.updateProjectionMatrix();
+  dirty = true;
+}
+// distância da vista inicial: o encapsulamento inteiro (com os pinos) cabe na largura e na área livre
+function homeDist() {
+  if (!narrow.matches) return HOME.dist;
+  const a = freeArea(), k = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  return Math.min(85000, Math.max(HOME.dist, 24000 / (k * camera.aspect), 12000 / (k * (a.bottom - a.top) / a.H)));
+}
+
 // ---------------------------------------------------------------------
 //  Geometria da pastilha: um InstancedMesh por camada de máscara
 // ---------------------------------------------------------------------
@@ -271,7 +298,8 @@ let flight = null;
 const fovK = () => 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
 function distForRect(r) {
   const w = r[2] - r[0], h = r[3] - r[1];
-  const vw = fovK() * camera.aspect * 0.62, vh = fovK() * 0.78;
+  const a = freeArea(), free = (a.bottom - a.top) / a.H;
+  const vw = fovK() * camera.aspect * (narrow.matches ? 0.9 : 0.62), vh = fovK() * (narrow.matches ? free * 0.85 : 0.78);
   return Math.max(controls.minDistance * 1.5, Math.max(w / vw, h / vh));
 }
 function flyTo(target, dist, polar) {
@@ -345,7 +373,7 @@ function setView(v, { fly = true } = {}) {
     hoverBox.visible = false;
     redraw();
     if (fly && ['device', 'cell', 'net', 'pad', 'block', 'row'].includes(sel.type)) flyToRect(rectOf(sel));
-    else if (fly && sel.type === 'package') flyTo(HOME.target, HOME.dist, HOME.polar);
+    else if (fly && sel.type === 'package') flyTo(HOME.target, homeDist(), HOME.polar);
   }
   renderInfo();
   writeHash();
@@ -396,7 +424,7 @@ function select(s, fly = false) {
     show([s.obj.x - s.obj.w / 2, s.obj.z - s.obj.h / 2, s.obj.x + s.obj.w / 2, s.obj.z + s.obj.h / 2], LAYERS.metal.y1 + 0.8);
   }
   sch.setSelection(s);
-  if (document.body.classList.contains('infomin')) { document.body.classList.remove('infomin'); sch.redraw(); }
+  document.body.classList.remove('infomin'); // nova seleção: a folha de informação reabre (tela estreita)
   redraw();
   renderInfo();
   renderCrumbs();
@@ -450,7 +478,7 @@ function renderInfo() {
   } else if (s.type === 'package') {
     h = `<div class="kind">Encapsulamento</div><h2>DIP cerâmico de 16 pinos (C4004)</h2>
       <p>Corpo cerâmico com a cavidade aberta (tampa removida). A pastilha fica sobre o pad dourado e é ligada aos dedos do encapsulamento por fios de alumínio de 25 µm.</p>
-      <p>Aproxime com a roda do mouse sobre a pastilha, ou dê duplo clique nela, para entrar nas máscaras originais.</p>
+      <p>${touch ? 'Afaste dois dedos sobre a pastilha, ou toque duas vezes nela,' : 'Aproxime com a roda do mouse sobre a pastilha, ou dê duplo clique nela,'} para entrar nas máscaras originais.</p>
       <table><tr><td>Passo dos pinos</td><td>2,54 mm (0,1")</td></tr><tr><td>Espaçamento entre fileiras</td><td>7,62 mm (0,3")</td></tr></table>
       <div class="chips">${PINS.map((p) => `<span>${p.n} ${esc(p.name)}</span>`).join('')}</div>` + btns;
   } else if (s.type === 'block') {
@@ -719,7 +747,8 @@ search.addEventListener('input', () => {
   results.innerHTML = resList.map((r, i) => `<li data-i="${i}" class="${i === 0 ? 'on' : ''}">${esc(r.label)}<small>${esc(r.sub)}</small></li>`).join('') || '<li>Nada encontrado</li>';
   results.style.display = 'block';
 });
-results.addEventListener('mousedown', (e) => { const li = e.target.closest('li[data-i]'); if (li) pick(+li.dataset.i); });
+// pointerdown (mouse e toque) antes do blur do campo, que esconde a lista
+results.addEventListener('pointerdown', (e) => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); pick(+li.dataset.i); } });
 search.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     resSel = (resSel + (e.key === 'ArrowDown' ? 1 : -1) + resList.length) % Math.max(1, resList.length);
@@ -858,11 +887,28 @@ function processMove() {
   } else hoverBox.visible = false;
   renderer.domElement.style.cursor = hover ? 'pointer' : '';
 }
-renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; if (flight) { flight = null; controls.enabled = true; } });
+// Toque: um gesto com dois dedos (zoom/giro) não vira clique ao soltar, e dois toques rápidos no
+// mesmo lugar fazem o papel do duplo clique (voar até o objeto).
+const touchPtrs = new Set();
+let multiTouch = false, lastTap = null;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  downAt = [e.clientX, e.clientY];
+  if (e.pointerType === 'touch') { touchPtrs.add(e.pointerId); if (touchPtrs.size > 1) multiTouch = true; }
+  if (flight) { flight = null; controls.enabled = true; }
+});
+const endTouch = (e) => { touchPtrs.delete(e.pointerId); const was = multiTouch; if (!touchPtrs.size) multiTouch = false; return was; };
+renderer.domElement.addEventListener('pointercancel', endTouch);
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5 || e.button !== 0) return;
+  if (e.pointerType === 'touch' && endTouch(e)) return;
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > (e.pointerType === 'touch' ? 10 : 5) || e.button !== 0) return;
   setNdc(e);
-  handleClick(false);
+  let dbl = false;
+  if (e.pointerType === 'touch') {
+    const now = performance.now();
+    dbl = !!lastTap && now - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30;
+    lastTap = dbl ? null : { t: now, x: e.clientX, y: e.clientY };
+  }
+  handleClick(dbl);
 });
 renderer.domElement.addEventListener('dblclick', (e) => { setNdc(e); handleClick(true); });
 function handleClick(fly) {
@@ -907,7 +953,7 @@ window.addEventListener('keydown', (e) => {
   const d = camDist();
   if (e.key === '+' || e.key === '=') flyTo(controls.target.clone(), d / 2.2);
   else if (e.key === '-' || e.key === '_') flyTo(controls.target.clone(), d * 2.2);
-  else if (e.key === 'r' || e.key === 'R') { select({ type: 'package' }); flyTo(HOME.target, HOME.dist, HOME.polar); }
+  else if (e.key === 'r' || e.key === 'R') { select({ type: 'package' }); flyTo(HOME.target, homeDist(), HOME.polar); }
   else if (e.key === 't' || e.key === 'T') flyTo(controls.target.clone(), d, 0.0001);
   else if (e.key === 'Escape' || e.key === 'Backspace') goUp();
 });
@@ -1074,25 +1120,27 @@ window.addEventListener('hashchange', readHash);
 //  informação como folha recolhível na parte de baixo
 // ---------------------------------------------------------------------
 const topbar = document.getElementById('topbar');
-const narrow = window.matchMedia('(max-width: 760px)');
-const setTop = () => document.documentElement.style.setProperty('--top', `${topbar.offsetHeight + 12}px`);
+// a área livre mudou (barra superior, folha aberta/recolhida, conteúdo do painel): a cena 3D
+// recentra na área livre e o esquema reenquadra a vizinhança
+const layoutChanged = () => { updateViewOffset(); sch.insetsChanged(); };
+const setTop = () => { document.documentElement.style.setProperty('--top', `${topbar.offsetHeight + 12}px`); layoutChanged(); };
 new ResizeObserver(setTop).observe(topbar);
-const setNav = (open) => { document.body.classList.toggle('navopen', open); sch.redraw(); };
+new ResizeObserver(layoutChanged).observe(document.getElementById('right'));
+const setNav = (open) => { document.body.classList.toggle('navopen', open); };
 document.getElementById('navBtn').addEventListener('click', () => setNav(!document.body.classList.contains('navopen')));
 tree.addEventListener('click', (e) => { if (narrow.matches && e.target.closest('[data-k]')) setNav(false); });
 for (const el of [renderer.domElement, document.getElementById('schcanvas')])
   el.addEventListener('pointerdown', () => { if (document.body.classList.contains('navopen')) setNav(false); });
-document.getElementById('infoBtn').addEventListener('click', () => { document.body.classList.toggle('infomin'); sch.redraw(); });
-narrow.addEventListener('change', () => { document.body.classList.remove('navopen', 'infomin'); sch.redraw(); });
+document.getElementById('infoBtn').addEventListener('click', () => { document.body.classList.toggle('infomin'); });
+narrow.addEventListener('change', () => { document.body.classList.remove('navopen', 'infomin'); layoutChanged(); });
 
 // ---------------------------------------------------------------------
 //  Laço principal
 // ---------------------------------------------------------------------
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  redraw();
+  updateViewOffset(); // também atualiza a matriz de projeção
 });
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1119,10 +1167,13 @@ function frame(now) {
   updateMinimap();
 }
 select({ type: 'package' });
-if (readHash() && sel.type === 'package') {
-  const b = blockOfPoint(controls.target.x, controls.target.z);
-  if (b) select({ type: 'block', obj: b });
-}
+updateViewOffset();
+if (readHash()) {
+  if (sel.type === 'package') {
+    const b = blockOfPoint(controls.target.x, controls.target.z);
+    if (b) select({ type: 'block', obj: b });
+  }
+} else placeCamera(HOME.target, homeDist(), HOME.polar, HOME.azim); // enquadrada na tela (retrato no celular)
 requestAnimationFrame((t) => {
   frame(t);
   window.appReady = true;

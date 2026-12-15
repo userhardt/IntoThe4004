@@ -181,6 +181,11 @@
   <script id="sourcesJs">
     (() => {
       const box = document.getElementById('sources');
+      // nome da coluna em cada célula: em tela estreita a tabela vira cartões e o mostra antes do dado
+      for (const table of box.querySelectorAll('table')) {
+        const names = [...table.querySelectorAll('thead th')].map((th) => th.textContent);
+        for (const tr of table.querySelectorAll('tbody tr')) [...tr.children].forEach((td, i) => { if (names[i]) td.dataset.label = names[i]; });
+      }
       const open = () => { box.hidden = false; box.querySelector('.sbox').scrollTop = 0; };
       const close = () => { box.hidden = true; };
       document.getElementById('srcBtn').addEventListener('click', open);
