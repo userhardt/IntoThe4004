@@ -855,9 +855,11 @@ export function createSchematic(M, api) {
   canvas.addEventListener('pointerdown', (e) => {
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.setPointerCapture(e.pointerId);
-    anim = null;
+    // a animação de enquadramento só para quando o gesto de fato move a vista (arrasto, pinça,
+    // roda); um toque ou clique não a interrompe, senão o segundo toque de um toque duplo a
+    // cortaria logo no começo
     if (ptrs.size === 1) { drag = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; moved = false; multi = false; }
-    else if (ptrs.size === 2) { multi = true; drag = null; pinch = two(); tip.style.display = 'none'; }
+    else if (ptrs.size === 2) { multi = true; drag = null; anim = null; pinch = two(); tip.style.display = 'none'; }
   });
   canvas.addEventListener('pointermove', (e) => {
     if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -872,7 +874,10 @@ export function createSchematic(M, api) {
     if (multi) return; // ainda há um dedo na tela depois da pinça
     if (drag) {
       const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
-      if (Math.hypot(dx, dy) > 4) moved = true;
+      if (!moved && Math.hypot(dx, dy) > 4) {
+        moved = true;
+        if (anim) { anim = null; Object.assign(drag, { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }); } // segue da posição atual, sem salto
+      }
       if (moved) { view.x = drag.vx - dx / view.k; view.y = drag.vy - dy / view.k; tip.style.display = 'none'; invalidate(); return; }
     }
     if (!moveEv) requestAnimationFrame(() => {
@@ -896,22 +901,20 @@ export function createSchematic(M, api) {
   canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('pointerup', (e) => {
     if (!release(e) || moved || e.button !== 0) return;
-    const s = selOf(pickAt(e.clientX, e.clientY));
-    if (s) api.onSelect(s, false);
-    if (e.pointerType === 'touch') {
-      const now = performance.now();
-      const dbl = !!lastTap && now - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30;
-      lastTap = dbl ? null : { t: now, x: e.clientX, y: e.clientY };
-      if (dbl && s) centerOn(s);
+    // clique ou toque duplo (substitui o evento dblclick): o primeiro já selecionou e pode ter
+    // redesenhado a vizinhança; o segundo só centraliza o que o primeiro escolheu, em vez de
+    // selecionar o que agora estiver sob o cursor ou o dedo
+    const now = performance.now();
+    if (lastTap && now - lastTap.t < 400 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < (e.pointerType === 'touch' ? 30 : 6)) {
+      if (lastTap.s) centerOn(lastTap.s);
+      lastTap = null;
+      return;
     }
+    const s = selOf(pickAt(e.clientX, e.clientY));
+    lastTap = { t: now, x: e.clientX, y: e.clientY, s };
+    if (s) api.onSelect(s, false);
   });
   canvas.addEventListener('pointerleave', () => { setHover(null); });
-  canvas.addEventListener('dblclick', (e) => {
-    const s = selOf(pickAt(e.clientX, e.clientY));
-    if (!s) return;
-    api.onSelect(s, false);
-    centerOn(s);
-  });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     anim = null;

@@ -182,7 +182,8 @@ conectividade entre eles, a posição dos pads, o logotipo, o texto "4004" e as 
 ## Estrutura
 
 ```
-index.html              página, import map e aba "Dados e fontes"
+index.html              página, import map e aba "Dados e fontes"; número de versão (?v=) dos
+                        arquivos de css/ e js/: aumente-o ao publicar uma mudança neles
 favicon.svg             ícone da aba do navegador
 css/style.css           interface
 js/data4004.js          arquitetura: pinos/pads, blocos, estados, instruções, fontes

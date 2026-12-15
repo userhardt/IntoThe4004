@@ -1002,9 +1002,13 @@ function updateLabels() {
     if (d < 520 && d >= 70) for (const c of near('cells', tx, tz, d * 1.3).slice(0, 80)) label(c.type, 'cell', (c.rect[0] + c.rect[2]) / 2, y, (c.rect[1] + c.rect[3]) / 2);
     if (d < 2200 && d > 120) for (const l of ROW_LABELS) if (Math.abs(l.x - tx) < d * 1.6 && Math.abs(l.z - tz) < d * 1.6) label(l.text, 'cell', l.x, y, l.z);
     if (d < 5000 && d > 220) for (const p of PADS) label(p.pin.n ? `${p.pin.n} ${p.pin.name}` : p.pin.name, 'pad', p.x, y, p.z);
-    if (d < 16000 && d > 900) for (const b of BLOCKS) {
-      const r = b.rects[0];
-      label(b.name, 'block', (r[0] + r[2]) / 2, y, (r[1] + r[3]) / 2, b.color);
+    if (d < 16000 && d > 900) {
+      // o bloco selecionado vem primeiro e sempre aparece; os vizinhos desviam dele
+      const selB = sel.type === 'block' ? sel.obj : null;
+      for (const b of selB ? [selB, ...BLOCKS.filter((x) => x !== selB)] : BLOCKS) {
+        const r = b.rects[0];
+        label(b.name, 'block', (r[0] + r[2]) / 2, y, (r[1] + r[3]) / 2, b.color, b === selB);
+      }
     }
     if (d > 9000) for (const p of PINS) { const tip = pkg.pinTips[p.n]; label(`${p.n} ${p.name}`, 'pkg', tip.x, -900, tip.z + Math.sign(tip.z) * 900); }
   }
