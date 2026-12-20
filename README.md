@@ -1,5 +1,7 @@
 # Into the 4004 — explorador 3D do processador Intel 4004
 
+[English version](README.en.md)
+
 Um explorador com zoom contínuo do primeiro microprocessador comercial, construído sobre as **máscaras
 originais de fabricação** do Intel 4004. A Intel liberou essas máscaras e o projeto 4004.com as
 publicou. A visita começa no encapsulamento cerâmico DIP-16, desce até a pastilha de
@@ -7,6 +9,10 @@ publicou. A visita começa no encapsulamento cerâmico DIP-16, desce até a past
 difusão, polissilício, contatos enterrados, vias e alumínio em 3D.
 
 **Abrir no navegador:** <https://userhardt.github.io/IntoThe4004/>
+
+A página está em português e em inglês: o botão **English** / **Português** da barra superior troca
+de língua mantendo a vista atual, e a escolha fica guardada. `?lang=en` ou `?lang=pt` no endereço
+escolhe a língua direto.
 
 ## Como executar
 
@@ -127,8 +133,9 @@ mesmo circuito em 2D. A escala abaixo é a altura aproximada da área visível n
   - *Vizinhança* (botão "Circuito inteiro | Vizinhança", tecla `V`, ou "Esquema da vizinhança" no painel): um esquema limpo só da seleção, desenhado da esquerda para a direita. À esquerda ficam quem aciona as entradas, no meio a seleção e à direita o que está ligado à saída. Para um nó: quem o aciona → quem o recebe. Os fios correm em trilhas verticais com o nome do nó. Ligações que saem da vizinhança viram rótulos. Cada coluna mostra no máximo 32 itens; o excedente é indicado. Clicar num símbolo leva a vizinhança até ele, o que permite andar pelo circuito porta a porta, nos dois níveis.
   - A seleção é a mesma do 3D: o símbolo escolhido aparece em amarelo, o nó da porta em laranja e os de fonte/dreno em ciano. "Foco na seleção" apaga o resto. Passe o mouse para ver o nome dos nós e clique num fio para seguir o sinal. Há também fundo de papel ou escuro.
 - **Dados e fontes** (barra superior): origem de cada dado, licenças e créditos e bibliografia, como nas seções abaixo.
+- **English / Português** (barra superior): a outra língua, na mesma vista. Em telas estreitas o botão mostra só `EN` ou `PT`.
 - **Celular e telas estreitas** (até 760 px): o botão ☰ abre a navegação e as camadas, o painel de informação vira uma folha na parte de baixo (a seta a recolhe) e o minimapa e a ajuda saem da tela. A cena e o esquema ficam centrados na área livre entre a barra superior e a folha, e a vista inicial é enquadrada para a tela em pé. No 3D, um dedo move e dois dedos dão zoom e giram; no esquema, um dedo move e dois dedos dão zoom (pinça). Dois toques rápidos fazem o papel do duplo clique. No esquema, a folha recolhida continua recolhida ao selecionar outro símbolo (a faixa mostra o nome da seleção); no 3D, uma nova seleção a reabre.
-- Árvore de navegação, busca (`ULA`, `R7`, `pino 9`, `VDD`, `#1234`, `nó 56`), minimapa com a imagem real das máscaras, escala, altitude e link compartilhável (`#@x,y,dist,incl,azim&s=dev:700`).
+- Árvore de navegação, busca (`ULA`, `R7`, `pino 9`, `VDD`, `#1234`, `nó 56`; em inglês, `ALU`, `pin 9`, `node 56`), minimapa com a imagem real das máscaras, escala, altitude e link compartilhável (`#@x,y,dist,incl,azim&s=dev:700`, mais `?lang=en` para o inglês).
 
 ## Dados: máscaras originais e netlist extraída
 
@@ -184,8 +191,11 @@ conectividade entre eles, a posição dos pads, o logotipo, o texto "4004" e as 
 ```
 index.html              página, import map e aba "Dados e fontes"; número de versão (?v=) dos
                         arquivos de css/ e js/: aumente-o ao publicar uma mudança neles
+sources.en.html         a aba "Dados e fontes" em inglês (tradução da que está no index.html)
 favicon.svg             ícone da aba do navegador
 css/style.css           interface
+js/i18n.js              língua da página (?lang=en, botão "English"): tr() procura cada texto em en.js
+js/en.js                os textos da página em inglês, pela chave do texto em português
 js/data4004.js          arquitetura: pinos/pads, blocos, estados, instruções, fontes
 js/masks.js             leitura de masks.json/netlist.json, pads, classificação, portas lógicas
 js/package.js           encapsulamento cerâmico e fios de ligação
@@ -200,6 +210,10 @@ iniciar.command         atalho de dois cliques para o macOS
 LICENSE.txt             licença MIT do código
 ```
 
+Os textos são escritos em português no código e passam por `tr()`; um texto sem entrada em
+`js/en.js` fica em português e é listado em `window.__untranslated` (com `?lang=en` a lista deve
+ficar vazia).
+
 ## Origem dos dados
 
 | Dado | Origem | Como entrou no projeto | Onde é usado |
@@ -213,6 +227,7 @@ LICENSE.txt             licença MIT do código
 | Pilha de endereços (PC0–PC3 × 12 bits) | Estrutura regular nas máscaras, confirmada pelo esquemático de 4004.com | `js/data4004.js` (identificada) | Mapa de blocos |
 | Demais blocos funcionais | Inferidos pela posição relativa no esquemático de 4004.com e pela estrutura visível nas máscaras | `js/data4004.js` (fronteira aproximada) | Mapa de blocos |
 | Encapsulamento DIP cerâmico e fios de ligação | Modelo ilustrativo com as dimensões padrão do DIP-16 (passo 2,54 mm, fileiras a 7,62 mm) | `js/package.js` | Cena 3D do encapsulamento |
+| Textos em português e em inglês | Escritos para este projeto | `js/main.js`, `js/data4004.js`, `js/en.js`, `sources.en.html` | A interface inteira |
 
 **Interpretações deste projeto, sem fonte externa:** a classificação dos dispositivos pela conectividade
 (chaveamento, carga, pull-up, passagem, capacitor, ESD), o reconhecimento das portas lógicas e das

@@ -3,6 +3,7 @@
 //  (data/netlist.json) e classifica os dispositivos.
 // =====================================================================
 import { PINS, EXTRA_PADS, BLOCKS, UM_PER_PX, pxToX, pxToZ } from './data4004.js';
+import { tr } from './i18n.js';
 
 async function fetchWithProgress(url, onBytes) {
   const res = await fetch(url);
@@ -34,7 +35,7 @@ export async function loadMasks(onProgress = () => {}) {
 
   // ------------------------- camadas -------------------------
   const dv = new DataView(bin);
-  if (dv.getUint32(0, true) !== 0x34303034) throw new Error('masks.json inválido');
+  if (dv.getUint32(0, true) !== 0x34303034) throw new Error(tr('masks.json inválido'));
   const nLayers = dv.getUint16(8, true);
   let off = 12;
   const heads = [];
@@ -147,7 +148,7 @@ export async function loadMasks(onProgress = () => {}) {
       const r = devices[id].rect;
       box[0] = Math.min(box[0], r[0]); box[1] = Math.min(box[1], r[1]); box[2] = Math.max(box[2], r[2]); box[3] = Math.max(box[3], r[3]);
     }
-    const type = series ? `Porta complexa (${pulls} ramos)` : pulls === 1 ? 'Inversor' : `NOR${pulls}`;
+    const type = series ? tr`Porta complexa (${pulls} ramos)` : pulls === 1 ? tr('Inversor') : `NOR${pulls}`;
     const cell = { id: cells.length, out, devices: ids, type, loads, rect: box };
     for (const id of ids) devices[id].cell = cell.id;
     cells.push(cell);

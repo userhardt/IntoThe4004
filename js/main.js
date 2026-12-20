@@ -9,11 +9,11 @@ import { CHIP, PINS, BLOCKS, BLOCK_BY_ID, STATES, INSTRUCTIONS, SOURCES, pxToX, 
 import { loadMasks } from './masks.js';
 import { buildPackage, buildBondWires } from './package.js';
 import { createSchematic } from './schematic.js';
+import { tr, decimal, LOCALE } from './i18n.js';
 
 const loadingEl = document.getElementById('loading');
 // window.showLoadError vem do index.html: troca o "Carregando…" pela mensagem e um botão de recarregar.
-const NO_WEBGL = 'Este navegador ou computador não oferece WebGL, necessário para a visualização 3D. '
-  + 'Tente um Chrome, Edge, Firefox ou Safari atualizado e verifique se a aceleração por hardware está ligada.';
+const NO_WEBGL = tr('Este navegador ou computador não oferece WebGL, necessário para a visualização 3D. Tente um Chrome, Edge, Firefox ou Safari atualizado e verifique se a aceleração por hardware está ligada.');
 function fail(msg, err) { window.showLoadError?.(msg); throw err ?? new Error(msg); }
 
 // Confere o WebGL antes de baixar 1,6 MB de dados que não poderiam ser mostrados.
@@ -27,11 +27,11 @@ function fail(msg, err) { window.showLoadError?.(msg); throw err ?? new Error(ms
 
 let M;
 try {
-  M = await loadMasks((bytes) => { loadingEl.textContent = `Carregando as máscaras originais do 4004… ${(bytes / 1048576).toFixed(1).replace('.', ',')} MB`; });
+  M = await loadMasks((bytes) => { loadingEl.textContent = tr`Carregando as máscaras originais do 4004… ${decimal((bytes / 1048576).toFixed(1))} MB`; });
 } catch (err) {
-  fail(`Não foi possível carregar as máscaras do 4004 (${err.message}). Verifique a conexão e recarregue a página.`, err);
+  fail(tr`Não foi possível carregar as máscaras do 4004 (${err.message}). Verifique a conexão e recarregue a página.`, err);
 }
-loadingEl.textContent = 'Montando a cena…';
+loadingEl.textContent = tr('Montando a cena…');
 const { layers: LYR, nets: NETS, devices: DEV, cells: CELLS, pads: PADS } = M;
 const HX = CHIP.dieW / 2, HZ = CHIP.dieH / 2;
 
@@ -44,6 +44,7 @@ const LAYERS = {
   contact: { name: 'Contatos (vias)',   y0: 0.3, y1: 2.93, color: 0x5d6270 },
   metal:   { name: 'Alumínio',          y0: 1.9, y1: 2.9,  color: 0xd5d9e0 },
 };
+for (const l of Object.values(LAYERS)) l.name = tr(l.name);
 
 // índice espacial (grade de 200 µm) para portas e dispositivos
 const GRID = 200;
@@ -331,13 +332,13 @@ function updateFlight(now) {
 //  Textos e utilidades
 // ---------------------------------------------------------------------
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const fmtLen = (um) => (um >= 1000 ? `${(um / 1000).toFixed(um >= 10000 ? 1 : 2).replace('.', ',')} mm` : `${um >= 10 ? Math.round(um) : um.toFixed(1).replace('.', ',')} µm`);
-const fmtNum = (n) => n.toLocaleString('pt-BR');
+const fmtLen = (um) => (um >= 1000 ? `${decimal((um / 1000).toFixed(um >= 10000 ? 1 : 2))} mm` : `${um >= 10 ? Math.round(um) : decimal(um.toFixed(1))} µm`);
+const fmtNum = (n) => n.toLocaleString(LOCALE);
 const coord = (x, z) => `(${Math.round(x + HX)}, ${Math.round(z + HZ)}) µm`;
 const PLACE = {
-  documentada: '<span class="badge doc" title="Posição dada por fonte publicada">posição documentada</span>',
-  identificada: '<span class="badge doc" title="Estrutura regular inequívoca nas máscaras, confirmada pelo esquemático">identificada nas máscaras</span>',
-  aproximada: '<span class="badge aprox" title="A geometria é real; a fronteira do bloco foi inferida">fronteira aproximada</span>',
+  documentada: `<span class="badge doc" title="${tr('Posição dada por fonte publicada')}">${tr('posição documentada')}</span>`,
+  identificada: `<span class="badge doc" title="${tr('Estrutura regular inequívoca nas máscaras, confirmada pelo esquemático')}">${tr('identificada nas máscaras')}</span>`,
+  aproximada: `<span class="badge aprox" title="${tr('A geometria é real; a fronteira do bloco foi inferida')}">${tr('fronteira aproximada')}</span>`,
 };
 const KIND = {
   chaveamento: ['Transistor de chaveamento', 'Liga um nó a VSS quando a porta é ativada (lógica pMOS: VSS é o potencial alto; o nível lógico ativo é o negativo, próximo de VDD).'],
@@ -347,8 +348,9 @@ const KIND = {
   capacitor: ['Capacitor de bootstrap', 'Polissilício sobre difusão com um único nó de difusão: forma um capacitor que eleva a tensão de porta de uma carga acima de VDD, acelerando a transição.'],
   esd: ['Proteção ESD', 'Transistor com porta em VSS ligado a um pad de entrada, que descarrega surtos eletrostáticos.'],
 };
-const netName = (n) => (n < 0 ? 'nenhum' : NETS[n].name ? `${NETS[n].name}` : `nó ${n}`);
-const netLink = (n) => (n < 0 ? 'nenhum' : `<a href="#" data-net="${n}"><code>${esc(netName(n))}</code></a>`);
+for (const k in KIND) KIND[k] = KIND[k].map((t) => tr(t));
+const netName = (n) => (n < 0 ? tr('nenhum') : NETS[n].name ? `${NETS[n].name}` : tr`nó ${n}`);
+const netLink = (n) => (n < 0 ? tr('nenhum') : `<a href="#" data-net="${n}"><code>${esc(netName(n))}</code></a>`);
 function blockOfPoint(x, z) { return BLOCKS.find((b) => b.rects.some((r) => inRect(r, x, z))); }
 
 // ---------------------------------------------------------------------
@@ -450,121 +452,121 @@ function devChips(ids, max = 48) {
 function renderInfo() {
   const s = sel;
   let h = '';
-  const btns = `<div class="btns"><button data-act="fly">${view === 'sch' ? 'Centralizar' : 'Voar até aqui'}</button>` + (s.type !== 'package' ? '<button data-act="up">Subir um nível</button>' : '')
-    + `<button data-act="view">${view === 'sch' ? 'Ver em 3D' : 'Ver no esquema'}</button>`
-    + (['device', 'cell', 'net', 'pad'].includes(s.type) && !(view === 'sch' && sch.neighborhood) ? '<button data-act="nb">Esquema da vizinhança</button>' : '')
+  const btns = `<div class="btns"><button data-act="fly">${view === 'sch' ? tr('Centralizar') : tr('Voar até aqui')}</button>` + (s.type !== 'package' ? `<button data-act="up">${tr('Subir um nível')}</button>` : '')
+    + `<button data-act="view">${view === 'sch' ? tr('Ver em 3D') : tr('Ver no esquema')}</button>`
+    + (['device', 'cell', 'net', 'pad'].includes(s.type) && !(view === 'sch' && sch.neighborhood) ? `<button data-act="nb">${tr('Esquema da vizinhança')}</button>` : '')
     + '</div>';
   const c = M.counts;
   if (s.type === 'chip') {
-    h = `<div class="kind">Microprocessador · ${CHIP.year}</div><h2>Intel 4004</h2>
-      <p>Primeiro microprocessador comercial em um único chip: CPU de 4 bits do conjunto MCS-4 (4001 ROM, 4002 RAM, 4003 registrador de deslocamento).</p>
+    h = `<div class="kind">${tr`Microprocessador · ${CHIP.year}`}</div><h2>Intel 4004</h2>
+      <p>${tr('Primeiro microprocessador comercial em um único chip: CPU de 4 bits do conjunto MCS-4 (4001 ROM, 4002 RAM, 4003 registrador de deslocamento).')}</p>
       <table>
-        <tr><td>Projeto</td><td>${CHIP.designers}</td></tr>
-        <tr><td>Processo</td><td>${CHIP.process}</td></tr>
-        <tr><td>Pastilha</td><td>${fmtLen(CHIP.dieW)} × ${fmtLen(CHIP.dieH)} (${(CHIP.dieW * CHIP.dieH / 1e6).toFixed(1).replace('.', ',')} mm²)</td></tr>
+        <tr><td>${tr('Projeto')}</td><td>${CHIP.designers}</td></tr>
+        <tr><td>${tr('Processo')}</td><td>${CHIP.process}</td></tr>
+        <tr><td>${tr('Pastilha')}</td><td>${fmtLen(CHIP.dieW)} × ${fmtLen(CHIP.dieH)} (${decimal((CHIP.dieW * CHIP.dieH / 1e6).toFixed(1))} mm²)</td></tr>
         <tr><td>Clock</td><td>${CHIP.clock}</td></tr>
-        <tr><td>Ciclo de instrução</td><td>${CHIP.cycle}</td></tr>
-        <tr><td>Alimentação</td><td>${CHIP.supply}</td></tr>
-        <tr><td>Registradores</td><td>acumulador + 16 × 4 bits de índice + PC e pilha de 3 níveis (12 bits)</td></tr>
-        <tr><td>Instruções</td><td>${CHIP.instructions}</td></tr>
+        <tr><td>${tr('Ciclo de instrução')}</td><td>${CHIP.cycle}</td></tr>
+        <tr><td>${tr('Alimentação')}</td><td>${CHIP.supply}</td></tr>
+        <tr><td>${tr('Registradores')}</td><td>${tr('acumulador + 16 × 4 bits de índice + PC e pilha de 3 níveis (12 bits)')}</td></tr>
+        <tr><td>${tr('Instruções')}</td><td>${CHIP.instructions}</td></tr>
       </table>
-      <p><b>Extraído das máscaras originais</b></p>
+      <p><b>${tr('Extraído das máscaras originais')}</b></p>
       <table>
-        <tr><td>Dispositivos (portas sobre difusão)</td><td>${fmtNum(DEV.length)} <small>(Kintli: ${fmtNum(CHIP.ref.total)})</small></td></tr>
+        <tr><td>${tr('Dispositivos (portas sobre difusão)')}</td><td>${fmtNum(DEV.length)} <small>(Kintli: ${fmtNum(CHIP.ref.total)})</small></td></tr>
         ${kindsTable(c)}
-        <tr><td>Nós elétricos</td><td>${fmtNum(NETS.length)}</td></tr>
-        <tr><td>Portas lógicas reconhecidas</td><td>${fmtNum(CELLS.length)}</td></tr>
-        <tr><td>Retângulos de máscara</td><td>${fmtNum(Object.values(LYR).reduce((a, l) => a + l.length / 5, 0))}</td></tr>
+        <tr><td>${tr('Nós elétricos')}</td><td>${fmtNum(NETS.length)}</td></tr>
+        <tr><td>${tr('Portas lógicas reconhecidas')}</td><td>${fmtNum(CELLS.length)}</td></tr>
+        <tr><td>${tr('Retângulos de máscara')}</td><td>${fmtNum(Object.values(LYR).reduce((a, l) => a + l.length / 5, 0))}</td></tr>
       </table>
-      <p class="note">Referência da netlist de Kintli: ${fmtNum(CHIP.ref.transistors)} transistores + ${CHIP.ref.resistors} resistores de carga + ${CHIP.ref.capacitors} capacitores + ${CHIP.ref.esd} ESD = ${fmtNum(CHIP.ref.total)}. A classificação acima é feita pela conectividade de cada dispositivo (porta e terminais), por isso pode diferir um pouco por categoria.</p>
-      <p class="note">Fontes: ${SOURCES.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>` + btns;
+      <p class="note">${tr`Referência da netlist de Kintli: ${fmtNum(CHIP.ref.transistors)} transistores + ${CHIP.ref.resistors} resistores de carga + ${CHIP.ref.capacitors} capacitores + ${CHIP.ref.esd} ESD = ${fmtNum(CHIP.ref.total)}. A classificação acima é feita pela conectividade de cada dispositivo (porta e terminais), por isso pode diferir um pouco por categoria.`}</p>
+      <p class="note">${tr('Fontes:')} ${SOURCES.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>` + btns;
   } else if (s.type === 'package') {
-    h = `<div class="kind">Encapsulamento</div><h2>DIP cerâmico de 16 pinos (C4004)</h2>
-      <p>Corpo cerâmico com a cavidade aberta (tampa removida). A pastilha fica sobre o pad dourado e é ligada aos dedos do encapsulamento por fios de alumínio de 25 µm.</p>
-      <p>${touch ? 'Afaste dois dedos sobre a pastilha, ou toque duas vezes nela,' : 'Aproxime com a roda do mouse sobre a pastilha, ou dê duplo clique nela,'} para entrar nas máscaras originais.</p>
-      <table><tr><td>Passo dos pinos</td><td>2,54 mm (0,1")</td></tr><tr><td>Espaçamento entre fileiras</td><td>7,62 mm (0,3")</td></tr></table>
+    h = `<div class="kind">${tr('Encapsulamento')}</div><h2>${tr('DIP cerâmico de 16 pinos (C4004)')}</h2>
+      <p>${tr('Corpo cerâmico com a cavidade aberta (tampa removida). A pastilha fica sobre o pad dourado e é ligada aos dedos do encapsulamento por fios de alumínio de 25 µm.')}</p>
+      <p>${touch ? tr('Afaste dois dedos sobre a pastilha, ou toque duas vezes nela, para entrar nas máscaras originais.') : tr('Aproxime com a roda do mouse sobre a pastilha, ou dê duplo clique nela, para entrar nas máscaras originais.')}</p>
+      <table><tr><td>${tr('Passo dos pinos')}</td><td>${decimal('2.54')} mm (${decimal('0.1')}")</td></tr><tr><td>${tr('Espaçamento entre fileiras')}</td><td>${decimal('7.62')} mm (${decimal('0.3')}")</td></tr></table>
       <div class="chips">${PINS.map((p) => `<span>${p.n} ${esc(p.name)}</span>`).join('')}</div>` + btns;
   } else if (s.type === 'block') {
     const b = s.obj;
     const [x0, z0, x1, z1] = b.rect;
-    h = `<div class="kind">Bloco funcional · ${esc(b.group)}</div><h2><span class="sw" style="display:inline-block;background:${b.color}"></span> ${esc(b.name)}</h2>
+    h = `<div class="kind">${tr('Bloco funcional')} · ${esc(b.group)}</div><h2><span class="sw" style="display:inline-block;background:${b.color}"></span> ${esc(b.name)}</h2>
       ${PLACE[b.placement]}
       <p>${esc(b.desc)}</p>
       <table>
-        <tr><td>Dispositivos</td><td>${fmtNum(b.devCount)}</td></tr>
+        <tr><td>${tr('Dispositivos')}</td><td>${fmtNum(b.devCount)}</td></tr>
         ${kindsTable(b.kinds)}
-        <tr><td>Portas lógicas reconhecidas</td><td>${b.cellCount}</td></tr>
-        <tr><td>Extensão</td><td>${fmtLen(x1 - x0)} × ${fmtLen(z1 - z0)}</td></tr>
+        <tr><td>${tr('Portas lógicas reconhecidas')}</td><td>${b.cellCount}</td></tr>
+        <tr><td>${tr('Extensão')}</td><td>${fmtLen(x1 - x0)} × ${fmtLen(z1 - z0)}</td></tr>
       </table>`;
-    if (b.id === 'timing') h += `<p><b>Estados do ciclo de máquina</b></p><table>${STATES.map(([a, d]) => `<tr><td><code>${a}</code></td><td>${d}</td></tr>`).join('')}</table>`;
-    if (b.id === 'decoder') h += `<p><b>Os 46 mnemônicos</b></p><div class="chips">${INSTRUCTIONS.map((i) => `<span>${i}</span>`).join('')}</div>`;
-    if (b.rowNames) h += `<p><b>Linhas</b> (clique para voar)</p><div class="chips">${b.rowNames.map((n, r) => `<span style="cursor:pointer" data-row="${r}">${esc(n)}</span>`).join('')}</div>`;
+    if (b.id === 'timing') h += `<p><b>${tr('Estados do ciclo de máquina')}</b></p><table>${STATES.map(([a, d]) => `<tr><td><code>${a}</code></td><td>${d}</td></tr>`).join('')}</table>`;
+    if (b.id === 'decoder') h += `<p><b>${tr('Os 46 mnemônicos')}</b></p><div class="chips">${INSTRUCTIONS.map((i) => `<span>${i}</span>`).join('')}</div>`;
+    if (b.rowNames) h += `<p>${tr('<b>Linhas</b> (clique para voar)')}</p><div class="chips">${b.rowNames.map((n, r) => `<span style="cursor:pointer" data-row="${r}">${esc(n)}</span>`).join('')}</div>`;
     h += btns;
   } else if (s.type === 'row') {
     const b = s.block;
-    h = `<div class="kind">Linha de memória · ${esc(b.name)}</div><h2>${esc(b.rowNames[s.r])}</h2>
-      ${b.id === 'regs' ? `<p>Linha do par <code>P${s.r}</code>, formado por <code>R${2 * s.r}</code> e <code>R${2 * s.r + 1}</code>: 8 bits de RAM dinâmica. FIM, SRC, FIN e JIN acessam o par inteiro.</p>` : ''}
-      ${b.id === 'stack' ? `<p>Palavra <code>${esc(b.rowNames[s.r])}</code> de 12 bits. O ponteiro de pilha decide se ela é o PC ativo ou um endereço de retorno guardado.</p>` : ''}
-      <p class="note">A divisão em linhas iguais é aproximada; clique nos transistores para ver a conectividade real.</p>` + btns;
+    h = `<div class="kind">${tr('Linha de memória')} · ${esc(b.name)}</div><h2>${esc(b.rowNames[s.r])}</h2>
+      ${b.id === 'regs' ? `<p>${tr`Linha do par <code>P${s.r}</code>, formado por <code>R${2 * s.r}</code> e <code>R${2 * s.r + 1}</code>: 8 bits de RAM dinâmica. FIM, SRC, FIN e JIN acessam o par inteiro.`}</p>` : ''}
+      ${b.id === 'stack' ? `<p>${tr`Palavra <code>${esc(b.rowNames[s.r])}</code> de 12 bits. O ponteiro de pilha decide se ela é o PC ativo ou um endereço de retorno guardado.`}</p>` : ''}
+      <p class="note">${tr('A divisão em linhas iguais é aproximada; clique nos transistores para ver a conectividade real.')}</p>` + btns;
   } else if (s.type === 'cell') {
     const cl = s.obj, b = BLOCK_BY_ID[cl.block];
     const lg = sch.describeCell(cl);
-    h = `<div class="kind">Porta lógica · ${esc(b ? b.name : 'pastilha')}</div><h2>${esc(cl.type)}</h2>
-      <p>Porta reconhecida na netlist: ${cl.loads} carga(s) ligada(s) a VDD e ${cl.devices.length - cl.loads} transistor(es) que descem a saída até VSS. Em pMOS de carga a lógica é NOR: a saída vai a VSS se qualquer entrada estiver ativa.</p>
+    h = `<div class="kind">${tr('Porta lógica')} · ${esc(b ? b.name : tr('pastilha'))}</div><h2>${esc(cl.type)}</h2>
+      <p>${tr`Porta reconhecida na netlist: ${cl.loads} carga(s) ligada(s) a VDD e ${cl.devices.length - cl.loads} transistor(es) que descem a saída até VSS. Em pMOS de carga a lógica é NOR: a saída vai a VSS se qualquer entrada estiver ativa.`}</p>
       <table>
-        <tr><td>Função lógica</td><td><code>${esc(lg.name)}</code> &nbsp;<code>Y = ${esc(lg.expr)}</code></td></tr>
-        <tr><td>Nó de saída (Y)</td><td>${netLink(cl.out)}</td></tr>
-        <tr><td>Entradas</td><td>${lg.inputs.map((n, i) => `<code>${sch.letter(i)}</code> = ${netLink(n)}`).join('<br>')}</td></tr>
-        ${lg.pu.length ? `<tr><td>Porta do pull-up</td><td>${lg.pu.map(netLink).join(' ')} <small>(bootstrap / driver)</small></td></tr>` : ''}
-        <tr><td>Saída alimenta</td><td>${NETS[cl.out].gates.length} porta(s) de transistor</td></tr>
-        <tr><td>Extensão</td><td>${fmtLen(cl.rect[2] - cl.rect[0])} × ${fmtLen(cl.rect[3] - cl.rect[1])}</td></tr>
+        <tr><td>${tr('Função lógica')}</td><td><code>${esc(lg.name)}</code> &nbsp;<code>Y = ${esc(lg.expr)}</code></td></tr>
+        <tr><td>${tr('Nó de saída (Y)')}</td><td>${netLink(cl.out)}</td></tr>
+        <tr><td>${tr('Entradas')}</td><td>${lg.inputs.map((n, i) => `<code>${sch.letter(i)}</code> = ${netLink(n)}`).join('<br>')}</td></tr>
+        ${lg.pu.length ? `<tr><td>${tr('Porta do pull-up')}</td><td>${lg.pu.map(netLink).join(' ')} <small>(${tr('bootstrap / driver')})</small></td></tr>` : ''}
+        <tr><td>${tr('Saída alimenta')}</td><td>${tr`${NETS[cl.out].gates.length} porta(s) de transistor`}</td></tr>
+        <tr><td>${tr('Extensão')}</td><td>${fmtLen(cl.rect[2] - cl.rect[0])} × ${fmtLen(cl.rect[3] - cl.rect[1])}</td></tr>
       </table>
-      <p><b>Dispositivos</b></p>${devChips(cl.devices)}` + btns;
+      <p><b>${tr('Dispositivos')}</b></p>${devChips(cl.devices)}` + btns;
   } else if (s.type === 'device') {
     const d = s.obj, b = BLOCK_BY_ID[d.block];
     const cl = d.cell >= 0 ? CELLS[d.cell] : null;
     const [kName, kDesc] = KIND[d.kind];
-    h = `<div class="kind">Dispositivo #${d.id}</div><h2>${kName}</h2>
-      <span class="badge doc">geometria e conexões reais</span>
+    h = `<div class="kind">${tr`Dispositivo #${d.id}`}</div><h2>${kName}</h2>
+      <span class="badge doc">${tr('geometria e conexões reais')}</span>
       <p>${kDesc}</p>
       <table>
-        <tr><td>Tipo</td><td>pMOS de enriquecimento, porta de silício</td></tr>
-        ${d.kind === 'capacitor' ? `<tr><td>Área poly/difusão</td><td>${fmtNum(Math.round(d.area))} µm²</td></tr>` : `<tr><td>W / L (estimado)</td><td>${fmtLen(d.W)} / ${fmtLen(d.L)} (W/L ≈ ${(d.W / d.L).toFixed(1).replace('.', ',')})</td></tr>`}
-        <tr><td>Bloco</td><td>${b ? esc(b.name) : 'fora dos blocos'}</td></tr>
-        ${cl ? `<tr><td>Porta lógica</td><td><a href="#" data-cell="${cl.id}">${esc(cl.type)}</a></td></tr>` : ''}
-        <tr><td><span style="color:#ff8a5d">●</span> Porta (G)</td><td>${netLink(d.gate)}</td></tr>
-        ${d.terms.map((t, i) => `<tr><td><span style="color:#5ee0ff">●</span> ${d.terms.length === 2 ? (i ? 'Dreno/fonte' : 'Fonte/dreno') : `Difusão ${i + 1}`}</td><td>${netLink(t.net)}</td></tr>`).join('')}
-        <tr><td>Posição</td><td>${coord((d.rect[0] + d.rect[2]) / 2, (d.rect[1] + d.rect[3]) / 2)}</td></tr>
+        <tr><td>${tr('Tipo')}</td><td>${tr('pMOS de enriquecimento, porta de silício')}</td></tr>
+        ${d.kind === 'capacitor' ? `<tr><td>${tr('Área poly/difusão')}</td><td>${fmtNum(Math.round(d.area))} µm²</td></tr>` : `<tr><td>${tr('W / L (estimado)')}</td><td>${fmtLen(d.W)} / ${fmtLen(d.L)} (W/L ≈ ${decimal((d.W / d.L).toFixed(1))})</td></tr>`}
+        <tr><td>${tr('Bloco')}</td><td>${b ? esc(b.name) : tr('fora dos blocos')}</td></tr>
+        ${cl ? `<tr><td>${tr('Porta lógica')}</td><td><a href="#" data-cell="${cl.id}">${esc(cl.type)}</a></td></tr>` : ''}
+        <tr><td><span style="color:#ff8a5d">●</span> ${tr('Porta (G)')}</td><td>${netLink(d.gate)}</td></tr>
+        ${d.terms.map((t, i) => `<tr><td><span style="color:#5ee0ff">●</span> ${d.terms.length === 2 ? (i ? tr('Dreno/fonte') : tr('Fonte/dreno')) : tr`Difusão ${i + 1}`}</td><td>${netLink(t.net)}</td></tr>`).join('')}
+        <tr><td>${tr('Posição')}</td><td>${coord((d.rect[0] + d.rect[2]) / 2, (d.rect[1] + d.rect[3]) / 2)}</td></tr>
       </table>
-      <p class="note">O canal fica sob o <b style="color:#e0704f">polissilício</b> que cruza a <b style="color:#b9c45a">difusão p+</b>. Em laranja, o nó da porta; em ciano, os nós ligados à fonte e ao dreno (alimentação não é destacada). Clique num nó para segui-lo pela pastilha.</p>` + btns;
+      <p class="note">${tr('O canal fica sob o <b style="color:#e0704f">polissilício</b> que cruza a <b style="color:#b9c45a">difusão p+</b>. Em laranja, o nó da porta; em ciano, os nós ligados à fonte e ao dreno (alimentação não é destacada). Clique num nó para segui-lo pela pastilha.')}</p>` + btns;
   } else if (s.type === 'net') {
     const n = NETS[s.id];
     const b = n.box;
     const termsDev = [...new Set(n.terms)];
-    h = `<div class="kind">Nó elétrico #${n.id}</div><h2>${esc(netName(n.id))}</h2>
-      <span class="badge doc">extraído das máscaras</span>
-      <p>Conjunto de metal, polissilício e difusão eletricamente ligados por vias e contatos enterrados.</p>
+    h = `<div class="kind">${tr`Nó elétrico #${n.id}`}</div><h2>${esc(netName(n.id))}</h2>
+      <span class="badge doc">${tr('extraído das máscaras')}</span>
+      <p>${tr('Conjunto de metal, polissilício e difusão eletricamente ligados por vias e contatos enterrados.')}</p>
       <table>
-        <tr><td>Alumínio</td><td>${fmtNum(Math.round(n.metalPx * S * S))} µm²</td></tr>
-        <tr><td>Polissilício</td><td>${fmtNum(Math.round(n.polyPx * S * S))} µm²</td></tr>
-        <tr><td>Difusão</td><td>${fmtNum(Math.round(n.diffPx * S * S))} µm²</td></tr>
-        <tr><td>Portas de transistor</td><td>${fmtNum(n.gates.length)}</td></tr>
-        <tr><td>Terminais de fonte/dreno</td><td>${fmtNum(termsDev.length)}</td></tr>
-        <tr><td>Extensão</td><td>${fmtLen((b[2] - b[0]) * S)} × ${fmtLen((b[3] - b[1]) * S)}</td></tr>
+        <tr><td>${tr('Alumínio')}</td><td>${fmtNum(Math.round(n.metalPx * S * S))} µm²</td></tr>
+        <tr><td>${tr('Polissilício')}</td><td>${fmtNum(Math.round(n.polyPx * S * S))} µm²</td></tr>
+        <tr><td>${tr('Difusão')}</td><td>${fmtNum(Math.round(n.diffPx * S * S))} µm²</td></tr>
+        <tr><td>${tr('Portas de transistor')}</td><td>${fmtNum(n.gates.length)}</td></tr>
+        <tr><td>${tr('Terminais de fonte/dreno')}</td><td>${fmtNum(termsDev.length)}</td></tr>
+        <tr><td>${tr('Extensão')}</td><td>${fmtLen((b[2] - b[0]) * S)} × ${fmtLen((b[3] - b[1]) * S)}</td></tr>
       </table>
-      ${n.gates.length && n.gates.length < 400 ? `<p><b>Controla a porta de</b></p>${devChips(n.gates)}` : ''}
-      ${termsDev.length && termsDev.length < 400 ? `<p><b>Ligado à difusão de</b></p>${devChips(termsDev)}` : ''}` + btns;
+      ${n.gates.length && n.gates.length < 400 ? `<p><b>${tr('Controla a porta de')}</b></p>${devChips(n.gates)}` : ''}
+      ${termsDev.length && termsDev.length < 400 ? `<p><b>${tr('Ligado à difusão de')}</b></p>${devChips(termsDev)}` : ''}` + btns;
   } else if (s.type === 'pad') {
     const p = s.obj.pin;
-    h = `<div class="kind">Pad de ligação${p.n ? ` · pino ${p.n}` : ''}</div><h2>${esc(p.name)}</h2>
-      <span class="badge doc">posição real (máscara)</span>
+    h = `<div class="kind">${tr('Pad de ligação')}${p.n ? ` · ${tr`pino ${p.n}`}` : ''}</div><h2>${esc(p.name)}</h2>
+      <span class="badge doc">${tr('posição real (máscara)')}</span>
       <p>${esc(p.desc)}</p>
       <table>
-        ${p.n ? `<tr><td>Pino do DIP</td><td>${p.n}</td></tr>` : ''}
-        <tr><td>Rótulo no metal</td><td><code>${esc(p.label)}</code></td></tr>
-        <tr><td>Tipo</td><td>${esc(p.kind)}</td></tr>
+        ${p.n ? `<tr><td>${tr('Pino do DIP')}</td><td>${p.n}</td></tr>` : ''}
+        <tr><td>${tr('Rótulo no metal')}</td><td><code>${esc(p.label)}</code></td></tr>
+        <tr><td>${tr('Tipo')}</td><td>${esc(p.kind)}</td></tr>
         <tr><td>Pad</td><td>${fmtLen(s.obj.w)} × ${fmtLen(s.obj.h)}</td></tr>
-        <tr><td>Nó</td><td>${netLink(s.obj.net)}</td></tr>
+        <tr><td>${tr('Nó')}</td><td>${netLink(s.obj.net)}</td></tr>
       </table>` + btns;
   }
   info.innerHTML = h;
@@ -606,14 +608,14 @@ function renderCrumbs() {
   for (let i = 0; i < 6 && s; i++) { chain.unshift(s); if (s.type === 'package') break; s = parentOf(s); }
   const name = (x) => {
     switch (x.type) {
-      case 'package': return 'Encapsulamento';
-      case 'chip': return 'Pastilha';
+      case 'package': return tr('Encapsulamento');
+      case 'chip': return tr('Pastilha');
       case 'block': return x.obj.name;
       case 'row': return x.block.rowNames[x.r];
       case 'cell': return x.obj.type;
-      case 'device': return `Dispositivo #${x.obj.id}`;
+      case 'device': return tr`Dispositivo #${x.obj.id}`;
       case 'net': return netName(x.id);
-      case 'pad': return x.obj.pin.n ? `Pino ${x.obj.pin.n} ${x.obj.pin.name}` : x.obj.pin.name;
+      case 'pad': return x.obj.pin.n ? tr`Pino ${x.obj.pin.n} ${x.obj.pin.name}` : x.obj.pin.name;
       default: return '';
     }
   };
@@ -628,8 +630,8 @@ const tree = document.getElementById('tree');
 function buildTree() {
   const groups = {};
   for (const b of BLOCKS) (groups[b.group] ||= []).push(b);
-  let h = '<div class="leaf" data-k="package">📦 Encapsulamento DIP-16</div>';
-  h += `<details open><summary data-k="chip">🔲 Pastilha (${fmtLen(CHIP.dieW)} × ${fmtLen(CHIP.dieH)})</summary><div class="kids">`;
+  let h = `<div class="leaf" data-k="package">📦 ${tr('Encapsulamento DIP-16')}</div>`;
+  h += `<details open><summary data-k="chip">🔲 ${tr`Pastilha (${fmtLen(CHIP.dieW)} × ${fmtLen(CHIP.dieH)})`}</summary><div class="kids">`;
   for (const [g, list] of Object.entries(groups)) {
     h += `<details open><summary>${esc(g)}</summary><div class="kids">`;
     for (const b of list) {
@@ -643,10 +645,10 @@ function buildTree() {
     }
     h += '</div></details>';
   }
-  h += '<details><summary>Pads e pinos</summary><div class="kids">';
+  h += `<details><summary>${tr('Pads e pinos')}</summary><div class="kids">`;
   for (const p of PADS) h += `<div class="leaf" data-k="pad:${p.pin.n}">${p.pin.n ? `${p.pin.n} · ` : ''}${esc(p.pin.name)}</div>`;
   h += '</div></details>';
-  h += `<details><summary>Nós de alimentação</summary><div class="kids"><div class="leaf" data-k="net:${M.VDD}">VDD</div><div class="leaf" data-k="net:${M.VSS}">VSS</div></div></details>`;
+  h += `<details><summary>${tr('Nós de alimentação')}</summary><div class="kids"><div class="leaf" data-k="net:${M.VDD}">VDD</div><div class="leaf" data-k="net:${M.VSS}">VSS</div></div></details>`;
   h += '</div></details>';
   tree.innerHTML = h;
   tree.addEventListener('click', (e) => {
@@ -706,7 +708,7 @@ const LAYER_UI = [
 ];
 LAYER_UI.forEach(([name, color, on, fn], i) => {
   const l = document.createElement('label');
-  l.innerHTML = `<input type="checkbox" ${on ? 'checked' : ''} data-i="${i}"><span class="sw" style="background:${color}"></span>${name}`;
+  l.innerHTML = `<input type="checkbox" ${on ? 'checked' : ''} data-i="${i}"><span class="sw" style="background:${color}"></span>${tr(name)}`;
   layersDiv.appendChild(l);
   fn(on);
 });
@@ -717,25 +719,26 @@ exag.addEventListener('input', () => { exVal.textContent = `${exag.value}×`; se
 // ---------------------------------------------------------------------
 //  Busca
 // ---------------------------------------------------------------------
+// palavras em português e em inglês, para a busca funcionar nas duas línguas
 const ALIASES = {
-  regs: 'registradores índice scratchpad scratch-pad R0 R15 pares', stack: 'pilha PC contador de programa stack endereço',
-  stackp: 'incrementador refresh ponteiro stack pointer', regp: 'endereçamento refresh registradores', ioctl: 'CM-ROM TEST E/S',
-  clk: 'clock φ1 φ2 fase', ctrlA: 'controle ciclo SC INH JMS BBL', ctrlB: 'condição JCN ISZ controle', decoder: 'decodificador decoder opcode',
-  ir: 'instrução OPR OPA IR', timing: 'temporização estados A1 M1 X1 SYNC timing contador', cmram: 'CM-RAM DCL banco',
-  data: 'ULA ALU somador acumulador ACC temporário TMP carry CY DAA KBP', iobuf: 'barramento dados D0 D1 D2 D3 I/O buffers',
+  regs: 'registradores índice scratchpad scratch-pad R0 R15 pares index registers pairs', stack: 'pilha PC contador de programa stack endereço program counter address',
+  stackp: 'incrementador refresh ponteiro stack pointer incrementer', regp: 'endereçamento refresh registradores addressing registers', ioctl: 'CM-ROM TEST E/S I/O',
+  clk: 'clock φ1 φ2 fase phase', ctrlA: 'controle ciclo SC INH JMS BBL control cycle', ctrlB: 'condição JCN ISZ controle condition control', decoder: 'decodificador decoder opcode',
+  ir: 'instrução OPR OPA IR instruction register', timing: 'temporização estados A1 M1 X1 SYNC timing contador states counter', cmram: 'CM-RAM DCL banco bank',
+  data: 'ULA ALU somador acumulador ACC temporário TMP carry CY DAA KBP adder accumulator temporary', iobuf: 'barramento dados D0 D1 D2 D3 I/O buffers data bus',
 };
 const searchIdx = [];
 for (const b of BLOCKS) searchIdx.push({ label: b.name, sub: b.group, key: `block:${b.id}`, hay: `${b.name} ${ALIASES[b.id] || ''}` });
-for (const p of PADS) searchIdx.push({ label: p.pin.n ? `Pino ${p.pin.n}: ${p.pin.name}` : p.pin.name, sub: p.pin.kind, key: `pad:${p.pin.n}`, hay: `pino pin pad ${p.pin.n} ${p.pin.name} ${p.pin.label}` });
-for (let r = 0; r < 8; r++) searchIdx.push({ label: `Par de registradores P${r}`, sub: `R${2 * r}, R${2 * r + 1}`, key: `row:regs:${r}`, hay: `P${r} par R${2 * r} R${2 * r + 1} registrador` });
-for (let r = 0; r < 4; r++) searchIdx.push({ label: `Pilha: palavra PC${r}`, sub: '12 bits', key: `row:stack:${r}`, hay: `PC${r} pilha palavra stack` });
-for (const i of INSTRUCTIONS) searchIdx.push({ label: `Instrução ${i}`, sub: 'decodificador', key: 'block:decoder', hay: `${i} instrução` });
-searchIdx.push({ label: 'VDD', sub: 'nó de alimentação', key: `net:${M.VDD}`, hay: 'vdd alimentação' });
-searchIdx.push({ label: 'VSS', sub: 'nó de alimentação', key: `net:${M.VSS}`, hay: 'vss terra ground alimentação' });
-searchIdx.push({ label: 'Encapsulamento DIP-16', sub: '', key: 'package', hay: 'encapsulamento package dip cerâmico' });
-searchIdx.push({ label: 'Pastilha inteira', sub: '', key: 'chip', hay: 'pastilha die chip 4004' });
+for (const p of PADS) searchIdx.push({ label: p.pin.n ? tr`Pino ${p.pin.n}: ${p.pin.name}` : p.pin.name, sub: p.pin.kind, key: `pad:${p.pin.n}`, hay: `pino pin pad ${p.pin.n} ${p.pin.name} ${p.pin.label}` });
+for (let r = 0; r < 8; r++) searchIdx.push({ label: tr`Par de registradores P${r}`, sub: `R${2 * r}, R${2 * r + 1}`, key: `row:regs:${r}`, hay: `P${r} par R${2 * r} R${2 * r + 1} registrador register pair` });
+for (let r = 0; r < 4; r++) searchIdx.push({ label: tr`Pilha: palavra PC${r}`, sub: '12 bits', key: `row:stack:${r}`, hay: `PC${r} pilha palavra stack word` });
+for (const i of INSTRUCTIONS) searchIdx.push({ label: tr`Instrução ${i}`, sub: tr('decodificador'), key: 'block:decoder', hay: `${i} instrução instruction` });
+searchIdx.push({ label: 'VDD', sub: tr('nó de alimentação'), key: `net:${M.VDD}`, hay: 'vdd alimentação power supply' });
+searchIdx.push({ label: 'VSS', sub: tr('nó de alimentação'), key: `net:${M.VSS}`, hay: 'vss terra ground alimentação power supply' });
+searchIdx.push({ label: tr('Encapsulamento DIP-16'), sub: '', key: 'package', hay: 'encapsulamento package dip cerâmico ceramic' });
+searchIdx.push({ label: tr('Pastilha inteira'), sub: '', key: 'chip', hay: 'pastilha die chip 4004 whole' });
 const search = document.getElementById('search'), results = document.getElementById('results');
-search.placeholder = 'Buscar: ULA, R7, pino 9, VDD, #1234 (dispositivo), nó 56…';
+search.placeholder = tr('Buscar: ULA, R7, pino 9, VDD, #1234 (dispositivo), nó 56…');
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 let resList = [], resSel = 0;
 search.addEventListener('input', () => {
@@ -743,11 +746,11 @@ search.addEventListener('input', () => {
   if (!q) { results.style.display = 'none'; return; }
   const words = q.split(/\s+/);
   resList = searchIdx.filter((e) => { const h = norm(e.hay + ' ' + e.label); return words.every((w) => h.includes(w)); }).slice(0, 12);
-  const mDev = /^#?(\d+)$/.exec(q), mNet = /^no\s*(\d+)$/.exec(q);
-  if (mDev && DEV[+mDev[1]]) resList.unshift({ label: `Dispositivo #${mDev[1]}`, sub: KIND[DEV[+mDev[1]].kind][0], key: `dev:${mDev[1]}` });
-  if (mNet && NETS[+mNet[1]]) resList.unshift({ label: `Nó ${mNet[1]}`, sub: netName(+mNet[1]), key: `net:${mNet[1]}` });
+  const mDev = /^#?(\d+)$/.exec(q), mNet = /^(?:no|node)\s*(\d+)$/.exec(q);
+  if (mDev && DEV[+mDev[1]]) resList.unshift({ label: tr`Dispositivo #${mDev[1]}`, sub: KIND[DEV[+mDev[1]].kind][0], key: `dev:${mDev[1]}` });
+  if (mNet && NETS[+mNet[1]]) resList.unshift({ label: tr`Nó ${mNet[1]}`, sub: netName(+mNet[1]), key: `net:${mNet[1]}` });
   resSel = 0;
-  results.innerHTML = resList.map((r, i) => `<li data-i="${i}" class="${i === 0 ? 'on' : ''}">${esc(r.label)}<small>${esc(r.sub)}</small></li>`).join('') || '<li>Nada encontrado</li>';
+  results.innerHTML = resList.map((r, i) => `<li data-i="${i}" class="${i === 0 ? 'on' : ''}">${esc(r.label)}<small>${esc(r.sub)}</small></li>`).join('') || `<li>${tr('Nada encontrado')}</li>`;
   results.style.display = 'block';
 });
 // pointerdown (mouse e toque) antes do blur do campo, que esconde a lista
@@ -988,7 +991,7 @@ function label(text, cls, x, y, z, color, force) {
   el.style.display = '';
   el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
 }
-const SHORT = { chaveamento: 'chav.', carga: 'carga', 'pull-up': 'pull-up', passagem: 'pass.', capacitor: 'cap.', esd: 'ESD' };
+const SHORT = { chaveamento: tr('chav.'), carga: tr('carga'), 'pull-up': 'pull-up', passagem: tr('pass.'), capacitor: 'cap.', esd: 'ESD' };
 const ROW_LABELS = [];
 for (const b of BLOCKS) if (b.rowNames) b.rowNames.forEach((n, r) => { const rr = rowRect(b, r); ROW_LABELS.push({ text: n, x: rr[0] - 8, z: (rr[1] + rr[3]) / 2 }); });
 function updateLabels() {
@@ -1024,11 +1027,11 @@ function updateLabels() {
 const scaleBar = document.querySelector('#scalebar .bar'), scaleTxt = document.querySelector('#scalebar span');
 const readout = document.getElementById('readout');
 function zoomLevel(d) {
-  if (d > 15000) return 'Encapsulamento';
-  if (d > 3800) return 'Pastilha inteira';
-  if (d > 900) return 'Blocos funcionais';
-  if (d > 170) return 'Portas lógicas';
-  return 'Transistores';
+  if (d > 15000) return tr('Encapsulamento');
+  if (d > 3800) return tr('Pastilha inteira');
+  if (d > 900) return tr('Blocos funcionais');
+  if (d > 170) return tr('Portas lógicas');
+  return tr('Transistores');
 }
 function updateHud() {
   const d = camDist();
@@ -1038,13 +1041,13 @@ function updateHud() {
   const nice = [1, 2, 5, 10].map((k) => k * pow).filter((v) => v <= target).pop() || pow;
   scaleBar.style.width = `${nice / umPerPx}px`;
   scaleTxt.textContent = fmtLen(nice);
-  const lines = [`Nível: ${zoomLevel(d)}`, `Altitude: ${fmtLen(Math.max(0, camera.position.y - topY()))}`];
+  const lines = [tr`Nível: ${zoomLevel(d)}`, tr`Altitude: ${fmtLen(Math.max(0, camera.position.y - topY()))}`];
   if (cursorPt && Math.abs(cursorPt.x) <= HX && Math.abs(cursorPt.z) <= HZ) {
-    lines.push(`Cursor: x ${Math.round(cursorPt.x + HX)} µm · y ${Math.round(cursorPt.z + HZ)} µm`);
+    lines.push(tr`Cursor: x ${Math.round(cursorPt.x + HX)} µm · y ${Math.round(cursorPt.z + HZ)} µm`);
     const b = blockOfPoint(cursorPt.x, cursorPt.z);
-    if (b) lines.push(`Sobre: ${b.name}`);
+    if (b) lines.push(tr`Sobre: ${b.name}`);
   }
-  if (hover) lines.push(hover.type === 'device' ? `Dispositivo #${hover.obj.id}: ${KIND[hover.obj.kind][0]}` : `${netName(hover.id)} (${LAYERS[hover.layer].name})`);
+  if (hover) lines.push(hover.type === 'device' ? tr`Dispositivo #${hover.obj.id}: ${KIND[hover.obj.kind][0]}` : `${netName(hover.id)} (${LAYERS[hover.layer].name})`);
   const txt = lines.join('\n');
   if (readout._t !== txt) { readout.textContent = txt; readout._t = txt; }
 }

@@ -1,0 +1,26 @@
+<!-- tradução da aba "Dados e fontes" do index.html (seções "Data sources" e "Bibliography" do README.en.md); ao mudar uma, mude as outras -->
+<h3>Data sources</h3>
+<table><thead><tr><th>Data</th><th>Origin</th><th>How it entered the project</th><th>Where it is used</th></tr></thead><tbody>
+<tr><td>Fabrication masks: 5 layers (diffusion, polysilicon, aluminium, vias, buried contacts), 1968 × 2706 px, ~1.5 µm/px</td><td>Package <code>i400x_analyzer_20210324.zip</code> of Lajos Kintli's analyser, published at 4004.com (Tim McNerney, Lajos Kintli). Masks © Intel Corporation</td><td><code>tools/import-masks.ps1</code> downloads the package and reads the BMPs; <code>tools/MaskImporter.cs</code> turns them into rectangles → <code>data/masks.json</code></td><td>3D geometry of the die, minimap, selection</td></tr>
+<tr><td>Netlist (1,100 nodes, 2,308 devices)</td><td>Extracted by this project from the same masks</td><td><code>tools/MaskImporter.cs</code> → <code>data/netlist.json</code></td><td>Connectivity, logic gates, circuit diagram</td></tr>
+<tr><td>Reference count: 1,807 transistors + 427 loads + 66 capacitors + 8 ESD = 2,308</td><td>Lajos Kintli's netlist, 4004.com</td><td>Compared by hand with the extraction</td><td>Only to validate the extracted netlist</td></tr>
+<tr><td>Pad labels (T, C, S, G, φ1, φ2, D0–D3, R0–R3, RM, V)</td><td>Etched in the metal of the masks themselves</td><td>Read from the masks</td><td>Identification of the pads and of the power nodes</td></tr>
+<tr><td>DIP-16 pinout, signals, states A1…X3, 46 instructions, clock, power supply, process, designers</td><td>Wikipedia ("Intel 4004") and material from 4004.com</td><td>Written by hand in <code>js/data4004.js</code></td><td>Information panel, search, labels</td></tr>
+<tr><td>Position of the index registers</td><td>The Chip Letter ("The Strangeness of the Intel 4004")</td><td><code>js/data4004.js</code> (documented position)</td><td>Block map</td></tr>
+<tr><td>Address stack (PC0–PC3 × 12 bits)</td><td>Regular structure in the masks, confirmed by the 4004.com schematic</td><td><code>js/data4004.js</code> (identified)</td><td>Block map</td></tr>
+<tr><td>Other functional blocks</td><td>Inferred from the relative position in the 4004.com schematic and from the structure visible in the masks</td><td><code>js/data4004.js</code> (approximate boundary)</td><td>Block map</td></tr>
+<tr><td>Ceramic DIP package and bond wires</td><td>Illustrative model with the standard DIP-16 dimensions (2.54 mm pitch, rows 7.62 mm apart)</td><td><code>js/package.js</code></td><td>3D scene of the package</td></tr>
+<tr><td>Texts in Portuguese and in English</td><td>Written for this project</td><td><code>js/main.js</code>, <code>js/data4004.js</code>, <code>js/en.js</code>, <code>sources.en.html</code></td><td>The whole interface</td></tr>
+</tbody></table>
+<p><b>This project's own interpretations, with no outside source:</b> the classification of the devices by their connectivity (switching, load, pull-up, pass, capacitor, ESD), the recognition of the logic gates and of their expressions (NOT, NOR, AOI), the estimated W/L, the approximate heights of the layers and the drawing of the circuit diagram.</p>
+<p><b>Software:</b> Three.js r160 (MIT), included in <code>vendor/three/</code>.</p>
+<h3>Licences and credits</h3>
+<ul>
+  <li>4004 masks: © Intel Corporation, <a href="data/LICENSE-masks.txt" target="_blank" rel="noopener">Creative Commons non-commercial licence</a>.</li>
+  <li>Images and analyser: T. McNerney and L. Kintli, <a href="https://www.4004.com/research/mcs4/" target="_blank" rel="noopener">4004.com</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noopener">CC BY-NC-SA 3.0</a>.</li>
+  <li>Derived data (<code>data/masks.json</code>, <code>data/netlist.json</code>): CC BY-NC-SA 3.0.</li>
+  <li>Independent, non-commercial project, not affiliated with or endorsed by Intel. "Intel" is a trademark of Intel Corporation.</li>
+  <li>Code: <a href="LICENSE.txt" target="_blank" rel="noopener">MIT licence</a>. Developed by <a href="https://github.com/userhardt" target="_blank" rel="noopener">Daniel Hardt Lima</a> • Co-author: Claude Opus 5.5.</li>
+</ul>
+<h3>Bibliography</h3>
+<ul><li>McNerney, T.; Kintli, L. <i>Complete artwork, schematics and simulator for the Intel MCS-4 (4004 family)</i>. <i>The Intel 4004 Microprocessor</i>, 4004.com. <a href="https://www.4004.com/research/mcs4/" target="_blank" rel="noopener">https://www.4004.com/research/mcs4/</a> (licence <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noopener">CC BY-NC-SA 3.0</a>)</li><li>Intel Corporation. <i>License of Intel Corporation's 4004 microprocessor historical material</i> (Creative Commons non-commercial licence). Copy in <code>data/LICENSE-masks.txt</code>.</li><li>Wikipedia. <i>Intel 4004</i>. <a href="https://en.wikipedia.org/wiki/Intel_4004" target="_blank" rel="noopener">https://en.wikipedia.org/wiki/Intel_4004</a></li><li>The Chip Letter. <i>The Strangeness of the Intel 4004</i>. <a href="https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004" target="_blank" rel="noopener">https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004</a></li></ul>

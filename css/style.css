@@ -215,3 +215,7 @@ body.sch #right { max-height: max(220px, calc(100% - 460px)); }
 #sources .sclose:hover { background: rgba(255, 255, 255, 0.14); }
 .srcbtn { flex: none; background: rgba(255, 255, 255, 0.05); color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 5px 12px; font: inherit; cursor: pointer; }
 .srcbtn:hover { background: rgba(255, 255, 255, 0.12); }
+
+/* botão de idioma: em tela estreita, só a sigla (EN / PT), para a barra caber numa linha */
+#langBtn .short { display: none; }
+@media (max-width: 760px) { #langBtn .long { display: none; } #langBtn .short { display: inline; } }

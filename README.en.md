@@ -1,0 +1,275 @@
+# Into the 4004 — 3D explorer of the Intel 4004 processor
+
+[Versão em português](README.md)
+
+A continuous-zoom explorer of the first commercial microprocessor, built on the **original fabrication
+masks** of the Intel 4004. Intel released these masks and the 4004.com project published them. The
+visit starts at the DIP-16 ceramic package, goes down to the 4.06 mm × 2.95 mm die, enters the
+functional blocks and reaches every transistor, with the real layers of diffusion, polysilicon,
+buried contacts, vias and aluminium in 3D.
+
+**Open in the browser:** <https://userhardt.github.io/IntoThe4004/?lang=en>
+
+The page is in Portuguese and in English: the **English** / **Português** button in the top bar
+switches between them, keeping the current view, and the choice is remembered. `?lang=en` or
+`?lang=pt` in the address chooses the language directly.
+
+## How to run
+
+Nothing needs to be installed. On Windows, just double-click:
+
+```
+iniciar.bat
+```
+
+On macOS, double-click:
+
+```
+iniciar.command
+```
+
+On Linux, in a terminal, inside the project folder:
+
+```
+./iniciar.sh
+```
+
+Or, in PowerShell (Windows):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File serve.ps1          # opens http://localhost:8004
+```
+
+If port 8004 is taken, the server uses the next free one (8005, 8006...) and says which it chose.
+
+Use a browser with WebGL (Chrome, Edge, Firefox or Safari). Three.js (r160) is in `vendor/` and the
+already extracted data is in `data/`, so it works offline. Opening `index.html` straight from the
+disk (`file://`) does not work, because browsers block ES modules and `fetch` in that mode.
+
+On macOS, the first time, the system may block `iniciar.command` because it came from the internet:
+right-click it, choose "Open" and confirm. If the scripts lose their execute permission (for
+example, when the folder is copied), run `chmod +x iniciar.sh iniciar.command` or use
+`bash iniciar.sh`.
+
+## How the server works
+
+The application is only a set of static files (HTML, JavaScript, CSS and data). It has to be served
+over HTTP because browsers block ES modules (`import`) and `fetch` in pages opened straight from the
+disk (`file://`). The start scripts bring up a minimal HTTP server with what already comes with the
+system.
+
+### Windows: `serve.ps1`
+
+A server written in PowerShell, with nothing to install:
+
+1. **`iniciar.bat`** enters the project folder and calls `serve.ps1` with `-ExecutionPolicy Bypass`,
+   which allows only that script to run, without changing the Windows settings. If the server
+   fails, the window stays open to show the error.
+2. **Port:** it uses the .NET `HttpListener` class at `http://localhost:8004/`. If the port is taken,
+   it tries the next 19 and says which it chose.
+3. **This machine only:** the address is `localhost`, so no other computer on the network can reach
+   it.
+4. **Browser:** it opens the page automatically (`-NoBrowser` turns this off).
+5. **Serving:** for each request, it turns the URL path into a file inside the project folder (`/`
+   becomes `index.html`) and returns its content with the right type: `.html`, `.js`, `.css`,
+   `.json`, `.png`, `.svg`, `.ico`, `.md` and `.txt`. Other types go out as generic binary.
+   - Requests that try to leave the folder (`../`) or point to files that do not exist get a 404.
+   - The `Cache-Control: no-cache` header makes the browser always fetch the current version of the
+     files after an edit, with no need to clear the cache.
+   - An error in one request (for example, the browser cancelled the download of `data/masks.json`)
+     does not bring the server down.
+6. **Stop:** `Ctrl+C` or close the PowerShell window.
+
+Options: `serve.ps1 -Port 9000` chooses another starting port; `serve.ps1 -NoBrowser` does not open
+the browser.
+
+### Linux and macOS: `iniciar.sh`
+
+1. **`iniciar.command`** (macOS) only calls `iniciar.sh`. The Finder opens `.command` files in the
+   Terminal, so a double-click is enough.
+2. **Port:** the same rule as on Windows: it starts at 8004 and, if that is taken, tries the next 19.
+3. **Server:** it uses Python 3's `http.server` module, which already comes with Linux and macOS,
+   adjusted to behave like `serve.ps1`: `127.0.0.1` only, `Cache-Control: no-cache`, the same file
+   types, 404 for folders and for paths outside the project, and a request with an error does not
+   bring the server down.
+   - Without Python 3, it tries, in this order, Ruby, PHP and BusyBox (without the `no-cache`).
+   - On a macOS without Apple's command line tools, the system `python3` is only a shortcut to the
+     installer. The script notices this and moves on to Ruby, which macOS still includes.
+4. **Browser:** it opens the page with `open` (macOS) or `xdg-open` (Linux).
+5. **Stop:** `Ctrl+C` or close the Terminal.
+
+Options: `./iniciar.sh -p 9000` chooses another starting port; `./iniciar.sh -n` does not open the
+browser; `./iniciar.sh --ajuda` shows the options.
+
+Any other static server also works, for example `python3 -m http.server` or `npx serve`, as long as
+it is started in the project folder.
+
+## Levels of scale
+
+There is a single, continuous zoom, with no change of scene: the view goes down from the package to
+every transistor, and the current level is shown in the lower left corner. Beside the 3D view, the
+circuit diagram shows the same circuit in 2D. The scale below is the approximate height of the area
+visible on the screen.
+
+| Level | Scale | Contents | Basis |
+|---|---|---|---|
+| Package | above 11 mm | Ceramic DIP-16 with the cavity open, pins and 25 µm bond wires | Illustrative model (standard DIP dimensions) |
+| Whole die | 11 mm to 2.8 mm | 4.06 × 2.95 mm die, 17 pads with the labels etched in the metal, map of the 14 functional blocks | Real masks; block boundaries documented, identified or approximate |
+| Functional blocks | 2.8 mm to 0.7 mm | Index registers, address stack, instruction decoder, timing, data unit (ALU, accumulator), I/O buffers and control | Real masks |
+| Logic gates | 0.7 mm to 0.12 mm | 499 gates recognised in the netlist (inverters, NOR, complex gates), with their output and inputs | Netlist extracted from the masks |
+| Transistors | 120 µm to 9 µm | 2,308 devices in 3D, with diffusion, polysilicon, buried contacts, vias and aluminium; a click highlights their electrical nodes | Real masks |
+| Circuit diagram | 2D view (`E` key) | Whole circuit or the neighbourhood of the selection, as transistors or logic gates | Netlist extracted from the masks |
+
+## Controls
+
+- Navigate as on a map: dragging moves, the right button rotates and tilts, the wheel zooms at the cursor. A double click flies to the object.
+- **Clicking a transistor** shows its type, estimated W/L, its block, the logic gate it belongs to and its gate, source and drain nodes. The nodes are highlighted on the die: the gate in orange, source and drain in cyan.
+- **Clicking a wire** (metal, poly or diffusion) highlights the whole electrical node, in every layer. The panel lists the transistors it controls and those connected to it.
+- **Logic gates** are recognised in the netlist: a load + transistors that pull the output to VSS (inverter, NOR-n, complex gates).
+- Layers on/off, translucent metal (X-ray), vertical exaggeration from 1× to 25×, block map.
+- **Circuit diagram** (the `3D | Schematic` button or the `E` key): the whole circuit drawn as an electronics schematic, in 2D.
+  - *Transistor level*: each of the 2,308 devices becomes a symbol: pMOS (with a bubble on the gate), a load as a resistor, the bootstrap capacitor and ESD protection. VDD is drawn as a bar and VSS as ground, with no wire.
+  - *Logic level* (`L` key): the 499 recognised gates become NOT, NOR or AOI. The function is shown as an expression, for example `¬(A·B + C)`. Pass transistors, dynamic memories and capacitors stay as transistors.
+  - Each symbol is at its physical position on the die. A relaxation step only pushes apart those that overlap (median displacement ~4 µm), so the blocks stay where they are on the chip. The wires follow the netlist: a minimum spanning tree of each node, with orthogonal routing and junction dots. Signals with more than 28 connections (clocks, timing) are shown as labels, as in a real schematic; "All wires" draws those wires too.
+  - *Neighbourhood* (the "Whole circuit | Neighbourhood" button, the `V` key, or "Neighbourhood schematic" in the panel): a clean schematic of just the selection, drawn from left to right. On the left are what drives the inputs, in the middle the selection and on the right what is connected to the output. For a node: what drives it → what receives it. The wires run in vertical tracks with the name of the node. Connections that leave the neighbourhood become labels. Each column shows at most 32 items; the rest is indicated. Clicking a symbol moves the neighbourhood to it, which lets you walk through the circuit gate by gate, at both levels.
+  - The selection is the same as in 3D: the chosen symbol is shown in yellow, the gate node in orange and the source/drain nodes in cyan. "Focus on selection" dims the rest. Hover to see the names of the nodes and click a wire to follow the signal. There is also a paper or a dark background.
+- **Data and sources** (top bar): the origin of each piece of data, licences and credits and the bibliography, as in the sections below.
+- **English / Português** (top bar): the other language, in the same view. On narrow screens the button shows only `EN` or `PT`.
+- **Phones and narrow screens** (up to 760 px): the ☰ button opens the navigation and the layers, the information panel becomes a sheet at the bottom (the arrow collapses it) and the minimap and the help leave the screen. The scene and the schematic stay centred in the free area between the top bar and the sheet, and the starting view is framed for a portrait screen. In 3D, one finger moves and two fingers zoom and rotate; in the schematic, one finger moves and two fingers zoom (pinch). Two quick taps act as a double click. In the schematic, a collapsed sheet stays collapsed when another symbol is selected (the strip shows the name of the selection); in 3D, a new selection reopens it.
+- Navigation tree, search (`ALU`, `R7`, `pin 9`, `VDD`, `#1234`, `node 56`; in Portuguese, `ULA`, `pino 9`, `nó 56`), minimap with the real image of the masks, scale, altitude and a shareable link (`#@x,y,dist,tilt,azim&s=dev:700`, plus `?lang=en` for English).
+
+## Data: original masks and extracted netlist
+
+`tools/import-masks.ps1` downloads from www.4004.com the package of Lajos Kintli's analyser
+(`i400x_analyzer_20210324.zip`) and reads the five layers of the 4004 (`i4004-diffusion/poly/metal/vias/contacts.bmp`,
+1968 × 2706 pixels, about 1.5 µm per pixel). It then extracts the netlist with the C# code in
+`tools/MaskImporter.cs`, which PowerShell itself compiles with no dependencies:
+
+- **gate (channel)** = poly ∧ diffusion ∧ ¬buried contact
+- **conducting diffusion** = diffusion ∧ ¬gate
+- **nodes** = connected components of metal, poly and diffusion, joined by the vias (metal↔poly/diffusion) and by the buried contacts (poly↔diffusion)
+- **devices** = connected components of gate; the terminals are the neighbouring diffusion nodes
+
+The image is rotated 90° clockwise. That way the "©intel 71" notice and the index registers are in
+the lower right corner and the order of the pads matches that of the DIP pins seen from above.
+
+Outputs: `data/masks.json` (about 113 thousand rectangles in a compact binary encoded in base64, each one tagged with the node or device it
+belongs to) and `data/netlist.json`.
+
+```
+powershell -ExecutionPolicy Bypass -File tools\import-masks.ps1
+```
+
+### Validation
+
+The extraction reproduces **exactly** the count of the netlist Kintli published from the layout:
+
+| Category | Extracted | Kintli (layout) |
+|---|---:|---:|
+| Transistors (switching + pass + driven pull-up) | 1,033 + 604 + 170 = **1,807** | 1,807 |
+| Load resistors (gate at VDD) | **427** | 427 |
+| Bootstrap capacitors | **66** | 66 |
+| ESD protection | **8** | 8 |
+| **Total** | **2,308** | 2,308 |
+
+The pads were identified by the labels etched in the metal itself (T, C, S, G, φ1, φ2, D0–D3,
+R0–R3, RM, V), and their order matches the official pinout. The two "G" pads fall on the same node,
+VSS.
+
+## Accuracy
+
+**Real (from the masks):** all the geometry, all 2,308 devices, all 1,100 nodes and the connectivity
+between them, the position of the pads, the logo, the "4004" text and the dimensions of the die.
+
+**Interpreted:**
+- *Boundaries of the functional blocks.* The index registers (documented position) and the address stack (a regular array, confirmed by the schematic: PC0–PC3 × 12 bits) are unmistakable. The other blocks were delimited by their relative position in the schematic and by the visible structure, and the interface marks them as "approximate boundary".
+- *Signal names.* Only the nodes connected to pads (D0–D3, VDD, VSS, φ1…) have names. The others are shown as `node N`, because the names in Kintli's schematic would require matching the schematic against the layout, which this project does not do.
+- *W/L* is estimated from the area of the channel and the length of its edge with the diffusion.
+- *Layer heights*: they are approximate and have an adjustable vertical exaggeration.
+
+## Structure
+
+```
+index.html              page, import map and "Data and sources" window; version number (?v=) of
+                        the files in css/ and js/: raise it when publishing a change to them
+sources.en.html         the "Data and sources" window in English (translation of the one in index.html)
+favicon.svg             browser tab icon
+css/style.css           interface
+js/i18n.js              language of the page (?lang=en, "English" button): tr() looks up each text in en.js
+js/en.js                the texts of the page in English, keyed by the Portuguese text
+js/data4004.js          architecture: pins/pads, blocks, states, instructions, sources
+js/masks.js             reads masks.json/netlist.json, pads, classification, logic gates
+js/package.js           ceramic package and bond wires
+js/schematic.js         2D circuit diagram: symbols, logic gates, routing of the nodes
+js/main.js              3D scene, map camera, flight, transistor/node selection, search, labels, minimap
+data/                   masks.json, netlist.json, LICENSE-masks.txt (made by the importer)
+tools/                  import-masks.ps1 + MaskImporter.cs
+vendor/three/           Three.js r160 (MIT)
+serve.ps1, iniciar.bat  local server (Windows)
+iniciar.sh              local server (Linux and macOS)
+iniciar.command         double-click shortcut for macOS
+LICENSE.txt             MIT licence of the code
+```
+
+The texts are written in Portuguese in the code and go through `tr()`; a text with no entry in
+`js/en.js` stays in Portuguese and is listed in `window.__untranslated` (with `?lang=en` the list
+should be empty).
+
+## Data sources
+
+| Data | Origin | How it entered the project | Where it is used |
+|---|---|---|---|
+| Fabrication masks: 5 layers (diffusion, polysilicon, aluminium, vias, buried contacts), 1968 × 2706 px, ~1.5 µm/px | Package `i400x_analyzer_20210324.zip` of Lajos Kintli's analyser, published at 4004.com (Tim McNerney, Lajos Kintli). Masks © Intel Corporation | `tools/import-masks.ps1` downloads the package and reads the BMPs; `tools/MaskImporter.cs` turns them into rectangles → `data/masks.json` | 3D geometry of the die, minimap, selection |
+| Netlist (1,100 nodes, 2,308 devices) | Extracted by this project from the same masks | `tools/MaskImporter.cs` → `data/netlist.json` | Connectivity, logic gates, circuit diagram |
+| Reference count: 1,807 transistors + 427 loads + 66 capacitors + 8 ESD = 2,308 | Lajos Kintli's netlist, 4004.com | Compared by hand with the extraction | Only to validate the extracted netlist |
+| Pad labels (T, C, S, G, φ1, φ2, D0–D3, R0–R3, RM, V) | Etched in the metal of the masks themselves | Read from the masks | Identification of the pads and of the power nodes |
+| DIP-16 pinout, signals, states A1…X3, 46 instructions, clock, power supply, process, designers | Wikipedia ("Intel 4004") and material from 4004.com | Written by hand in `js/data4004.js` | Information panel, search, labels |
+| Position of the index registers | The Chip Letter ("The Strangeness of the Intel 4004") | `js/data4004.js` (documented position) | Block map |
+| Address stack (PC0–PC3 × 12 bits) | Regular structure in the masks, confirmed by the 4004.com schematic | `js/data4004.js` (identified) | Block map |
+| Other functional blocks | Inferred from the relative position in the 4004.com schematic and from the structure visible in the masks | `js/data4004.js` (approximate boundary) | Block map |
+| Ceramic DIP package and bond wires | Illustrative model with the standard DIP-16 dimensions (2.54 mm pitch, rows 7.62 mm apart) | `js/package.js` | 3D scene of the package |
+| Texts in Portuguese and in English | Written for this project | `js/main.js`, `js/data4004.js`, `js/en.js`, `sources.en.html` | The whole interface |
+
+**This project's own interpretations, with no outside source:** the classification of the devices by
+their connectivity (switching, load, pull-up, pass, capacitor, ESD), the recognition of the logic
+gates and of their expressions (NOT, NOR, AOI), the estimated W/L, the approximate heights of the
+layers and the drawing of the circuit diagram.
+
+**Software:** Three.js r160 (MIT), included in `vendor/three/`.
+
+## Bibliography
+
+- McNerney, T.; Kintli, L. *Complete artwork, schematics and simulator for the Intel MCS-4
+  (4004 family)*. *The Intel 4004 Microprocessor*, 4004.com. <https://www.4004.com/research/mcs4/>
+  (licence CC BY-NC-SA 3.0, <https://creativecommons.org/licenses/by-nc-sa/3.0/>).
+- Intel Corporation. *License of Intel Corporation's 4004 microprocessor historical material*
+  (Creative Commons non-commercial licence). Copy in `data/LICENSE-masks.txt`.
+- Wikipedia. *Intel 4004*. <https://en.wikipedia.org/wiki/Intel_4004>
+- The Chip Letter. *The Strangeness of the Intel 4004*.
+  <https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004>
+
+## Licence
+
+Developed by Daniel Hardt Lima • Co-author: Claude Opus 5.5  
+<https://github.com/userhardt>
+
+The code and the original texts of this project are under the **MIT licence** (`LICENSE.txt`). It
+does not cover the data described below, nor Three.js (`vendor/three/LICENSE`, MIT).
+
+### Licence of the data
+
+The 4004 masks are © Intel Corporation. In November 2009 Intel authorised 4004.com to publish them
+under a Creative Commons **non-commercial** licence. The analyser package includes Intel's text
+(*License of Intel Corporation's 4004 microprocessor historical material*, an unaltered copy in
+`data/LICENSE-masks.txt`), and the 4004.com site publishes its work under **CC BY-NC-SA 3.0**
+(<https://creativecommons.org/licenses/by-nc-sa/3.0/>). This project follows the more restrictive of
+the two: attribution, non-commercial use and sharing under the same licence.
+The mask images and the analyser are by Tim McNerney and Lajos Kintli (4004.com).
+`data/masks.json` and `data/netlist.json` are derivative works and are distributed under the same
+licence, CC BY-NC-SA 3.0.
+That is why the project must remain **non-commercial**: no advertising, charges or sales.
+This project is independent, not affiliated with or endorsed by Intel, and "Intel" is a trademark of
+Intel Corporation. The same notice appears in the footer, in the lower right corner of the
+application, and in "Data and sources" → "Licences and credits" (on screens narrower than 900 px the
+footer does not fit and the notice is only there). The origin of each piece of data is in "Data
+sources", above, and in the "Data and sources" window of the application.

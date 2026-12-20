@@ -11,6 +11,7 @@
 //  árvore geradora mínima de cada nó, com traçado ortogonal.
 // =====================================================================
 import { BLOCKS, CHIP } from './data4004.js';
+import { tr } from './i18n.js';
 
 const U = 8;          // unidade dos símbolos (µm na cena)
 const STUB = 0.8 * U; // saída reta de cada pino antes do fio
@@ -324,12 +325,12 @@ export function createSchematic(M, api) {
     // títulos das colunas e avisos
     let top = 0, bottom = 0;
     for (const it of items) { top = Math.min(top, it.y - it.hh); bottom = Math.max(bottom, it.y + it.hh); }
-    const heads = netMode ? { '-1': 'Acionam o nó', 1: 'Recebem o nó' } : { '-1': 'Acionam as entradas', 0: 'Seleção', 1: 'Ligados à saída' };
-    const shorts = netMode ? { '-1': 'Acionam', 1: 'Recebem' } : { '-1': 'Entradas', 0: 'Seleção', 1: 'Saída' };
+    const heads = netMode ? { '-1': tr('Acionam o nó'), 1: tr('Recebem o nó') } : { '-1': tr('Acionam as entradas'), 0: tr('Seleção'), 1: tr('Ligados à saída') };
+    const shorts = netMode ? { '-1': tr('Acionam'), 1: tr('Recebem') } : { '-1': tr('Entradas'), 0: tr('Seleção'), 1: tr('Saída') };
     for (const c of [-1, 0, 1]) {
       if (!heads[c] || (!cols[c].length && c !== 0)) continue;
       L.texts.push({ x: xs[`col${c}`] - shift, y: top - 6 * U, text: heads[c], short: shorts[c], head: true });
-      if (omitted[c]) L.texts.push({ x: xs[`col${c}`] - shift, y: bottom + 3 * U, text: `+${omitted[c]} não mostrados` });
+      if (omitted[c]) L.texts.push({ x: xs[`col${c}`] - shift, y: bottom + 3 * U, text: tr`+${omitted[c]} não mostrados` });
     }
     let bx0 = Infinity, bx1 = -Infinity;
     for (const it of items) { bx0 = Math.min(bx0, it.x - it.hw - 3 * U); bx1 = Math.max(bx1, it.x + it.hw + 3 * U); }
@@ -816,13 +817,13 @@ export function createSchematic(M, api) {
       }
       if (it.t === 'cell') {
         const lg = it.lg;
-        return `<b>${lg.name}</b> <code>${lg.expr}</code><br>${lg.inputs.map((n, i) => `${letter(i)} = ${api.netName(n)}`).join(' · ')}<br>saída: ${api.netName(lg.cell.out)}`;
+        return `<b>${lg.name}</b> <code>${lg.expr}</code><br>${lg.inputs.map((n, i) => `${letter(i)} = ${api.netName(n)}`).join(' · ')}<br>${tr('saída:')} ${api.netName(lg.cell.out)}`;
       }
       return `<b>Pad ${it.p.pin.n || ''} ${it.p.pin.name}</b><br>${api.netName(it.p.net)}`;
     }
     if (h.net !== undefined) {
       const n = NETS[h.net];
-      return `<b>${api.netName(h.net)}</b><br>${n.gates.length} porta(s) · ${new Set(n.terms).size} fonte/dreno`;
+      return `<b>${api.netName(h.net)}</b><br>${tr`${n.gates.length} porta(s) · ${new Set(n.terms).size} fonte/dreno`}`;
     }
     return '';
   }
@@ -968,10 +969,12 @@ export function createSchematic(M, api) {
     hov = null; hovPath = null;
     local = nbMode ? buildLocal(sel) : null;
     if (nbMode && local) {
-      const [a, b] = local.netMode ? ['acionam o nó', 'recebem o nó'] : ['acionam as entradas', 'ligados à saída'];
-      hint.textContent = `Vizinhança de ${local.title}: ${local.counts.left} ${a} · ${local.counts.right} ${b}. Clique num símbolo para andar pelo circuito; clique num fio para ver o nó.`;
+      const { left, right } = local.counts;
+      hint.textContent = local.netMode
+        ? tr`Vizinhança de ${local.title}: ${left} acionam o nó · ${right} recebem o nó. Clique num símbolo para andar pelo circuito; clique num fio para ver o nó.`
+        : tr`Vizinhança de ${local.title}: ${left} acionam as entradas · ${right} ligados à saída. Clique num símbolo para andar pelo circuito; clique num fio para ver o nó.`;
     }
-    else if (nbMode) hint.textContent = 'Selecione um transistor, uma porta lógica, um nó ou um pad para ver a vizinhança dele.';
+    else if (nbMode) hint.textContent = tr('Selecione um transistor, uma porta lógica, um nó ou um pad para ver a vizinhança dele.');
     hint.hidden = !nbMode;
     buildHighlight();
     if (frame && visible) {

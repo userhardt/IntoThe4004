@@ -16,44 +16,54 @@
   <!-- Versão dos arquivos (?v=): o GitHub Pages deixa o navegador guardar cada arquivo por 10 min, e
        sem ela um visitante recente recebia o index.html novo com o CSS e os scripts antigos. Ao
        publicar uma mudança em css/ ou js/, aumente o número aqui, no import map e no script de main.js. -->
-  <link rel="stylesheet" href="css/style.css?v=4" />
+  <link rel="stylesheet" href="css/style.css?v=5" />
   <script type="importmap">
     { "imports": {
         "three": "./vendor/three/three.module.js",
         "three/addons/": "./vendor/three/addons/",
-        "./js/data4004.js": "./js/data4004.js?v=4",
-        "./js/masks.js": "./js/masks.js?v=4",
-        "./js/package.js": "./js/package.js?v=4",
-        "./js/schematic.js": "./js/schematic.js?v=4"
+        "./js/data4004.js": "./js/data4004.js?v=5",
+        "./js/masks.js": "./js/masks.js?v=5",
+        "./js/package.js": "./js/package.js?v=5",
+        "./js/schematic.js": "./js/schematic.js?v=5",
+        "./js/i18n.js": "./js/i18n.js?v=5",
+        "./js/en.js": "./js/en.js?v=5"
     } }
   </script>
   <script>
     // Mostra no lugar do "Carregando…" o que impediu o aplicativo de começar: navegador sem
     // WebGL, arquivo que não carregou ou erro de script. A primeira mensagem vale; depois que o
     // aplicativo está pronto (window.appReady), os erros não mexem mais na tela.
+    // EN: a página em inglês (?lang=en ou a escolha guardada), como em js/i18n.js.
+    var EN = /[?&]lang=en(&|$)/.test(location.search);
+    try { if (!/[?&]lang=/.test(location.search)) EN = localStorage.getItem('into4004.lang') === 'en'; } catch (e) { }
+    function startError(detail) {
+      detail = detail ? ' (' + detail + ')' : '';
+      return EN ? 'The application could not start' + detail + '. Reload the page; if the error persists, try an up-to-date Chrome, Edge, Firefox or Safari.'
+        : 'Não foi possível iniciar o aplicativo' + detail + '. Recarregue a página; se o erro continuar, tente um Chrome, Edge, Firefox ou Safari atualizado.';
+    }
     window.showLoadError = function (msg) {
       if (window.appReady || window.loadErrorShown) return;
       window.loadErrorShown = true;
       var box = document.getElementById('loading');
       if (!box) return;
       if (location.protocol === 'file:')
-        msg = 'Esta página precisa ser aberta por um servidor HTTP, não direto do disco. Use iniciar.bat (Windows), iniciar.command (macOS) ou iniciar.sh (Linux).';
+        msg = EN ? 'This page has to be opened through an HTTP server, not straight from the disk. Use iniciar.bat (Windows), iniciar.command (macOS) or iniciar.sh (Linux).' : 'Esta página precisa ser aberta por um servidor HTTP, não direto do disco. Use iniciar.bat (Windows), iniciar.command (macOS) ou iniciar.sh (Linux).';
       var text = document.getElementById('loadText');
       if (!text) { box.textContent = ''; text = box.appendChild(document.createElement('div')); }
       text.textContent = msg;
       var again = document.createElement('button');
-      again.className = 'reload'; again.textContent = 'Recarregar';
+      again.className = 'reload'; again.textContent = EN ? 'Reload' : 'Recarregar';
       again.onclick = function () { location.reload(); };
       text.appendChild(document.createElement('br'));
       text.appendChild(again);
       box.classList.add('error');
     };
     window.addEventListener('error', function (e) {
-      showLoadError('Não foi possível iniciar o aplicativo' + (e.message ? ' (' + e.message + ')' : '') + '. Recarregue a página; se o erro continuar, tente um Chrome, Edge, Firefox ou Safari atualizado.');
+      showLoadError(startError(e.message));
     });
     window.addEventListener('unhandledrejection', function (e) {
       var r = e.reason;
-      showLoadError('Não foi possível iniciar o aplicativo' + (r && r.message ? ' (' + r.message + ')' : '') + '. Recarregue a página; se o erro continuar, tente um Chrome, Edge, Firefox ou Safari atualizado.');
+      showLoadError(startError(r && r.message));
     });
   </script>
 </head>
@@ -98,6 +108,7 @@
       <button data-v="3d" class="on">3D</button><button data-v="sch">Esquema</button>
     </div>
     <button id="srcBtn" class="srcbtn" title="Origem dos dados e bibliografia">Dados e fontes</button>
+    <button id="langBtn" class="srcbtn" lang="en" title="This page in English"><span class="long">English</span><span class="short">EN</span></button>
     <div class="search">
       <input id="search" type="search" placeholder="Buscar: ULA, R7, pino 9, pilha, decodificador…" autocomplete="off" />
       <ul id="results"></ul>
@@ -138,6 +149,7 @@
       <tr><td>Pilha de endereços (PC0–PC3 × 12 bits)</td><td>Estrutura regular nas máscaras, confirmada pelo esquemático de 4004.com</td><td><code>js/data4004.js</code> (identificada)</td><td>Mapa de blocos</td></tr>
       <tr><td>Demais blocos funcionais</td><td>Inferidos pela posição relativa no esquemático de 4004.com e pela estrutura visível nas máscaras</td><td><code>js/data4004.js</code> (fronteira aproximada)</td><td>Mapa de blocos</td></tr>
       <tr><td>Encapsulamento DIP cerâmico e fios de ligação</td><td>Modelo ilustrativo com as dimensões padrão do DIP-16 (passo 2,54 mm, fileiras a 7,62 mm)</td><td><code>js/package.js</code></td><td>Cena 3D do encapsulamento</td></tr>
+      <tr><td>Textos em português e em inglês</td><td>Escritos para este projeto</td><td><code>js/main.js</code>, <code>js/data4004.js</code>, <code>js/en.js</code>, <code>sources.en.html</code></td><td>A interface inteira</td></tr>
       </tbody></table>
       <p><b>Interpretações deste projeto, sem fonte externa:</b> a classificação dos dispositivos pela conectividade (chaveamento, carga, pull-up, passagem, capacitor, ESD), o reconhecimento das portas lógicas e das suas expressões (NOT, NOR, AOI), o W/L estimado, as alturas aproximadas das camadas e o desenho do esquema elétrico.</p>
       <p><b>Software:</b> Three.js r160 (MIT), incluído em <code>vendor/three/</code>.</p>
@@ -184,7 +196,7 @@
   </div>
   <div id="loading">Carregando as máscaras originais do 4004…</div>
 
-  <script type="module" src="js/main.js?v=4" onerror="showLoadError('Não foi possível carregar os scripts do aplicativo. Verifique a conexão e recarregue a página.')"></script>
+  <script type="module" src="js/main.js?v=5" onerror="showLoadError(EN ? 'The application scripts could not be loaded. Check the connection and reload the page.' : 'Não foi possível carregar os scripts do aplicativo. Verifique a conexão e recarregue a página.')"></script>
   <script id="sourcesJs">
     (() => {
       const box = document.getElementById('sources');

@@ -5,6 +5,7 @@
 //  (u: 0..2706 para a direita, v: 0..1968 para baixo; 1 px = 1,5 µm).
 //  Unidades da cena: micrômetros, origem no centro da pastilha.
 // =====================================================================
+import { tr, trFields } from './i18n.js';
 
 export const UM_PER_PX = 1.5;
 export const GRID_W = 2706, GRID_H = 1968;
@@ -150,6 +151,13 @@ export const BLOCKS = [
     desc: 'Quatro buffers bidirecionais entre o barramento interno e os pinos D0–D3. Os transistores de saída em forma de pente (interdigitados), ao lado dos pads, são os maiores da pastilha.',
   },
 ];
+// textos na língua da página (ver i18n.js)
+for (const k of ['process', 'clock', 'cycle', 'supply']) CHIP[k] = tr(CHIP[k]);
+trFields(PINS, 'kind', 'desc');
+trFields(EXTRA_PADS, 'name', 'kind', 'desc');
+for (const s of STATES) s[1] = tr(s[1]);
+trFields(BLOCKS, 'name', 'group', 'desc');
+
 export const BLOCK_BY_ID = Object.fromEntries(BLOCKS.map((b) => [b.id, b]));
 for (const b of BLOCKS) {
   b.rects = b.px.map(([u0, v0, u1, v1]) => [pxToX(u0), pxToZ(v0), pxToX(u1), pxToZ(v1)]);
@@ -161,3 +169,4 @@ export const SOURCES = [
   ['Wikipedia: Intel 4004', 'https://en.wikipedia.org/wiki/Intel_4004'],
   ['The Chip Letter: The Strangeness of the Intel 4004', 'https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004'],
 ];
+SOURCES[0][0] = tr(SOURCES[0][0]);
