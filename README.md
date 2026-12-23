@@ -193,6 +193,7 @@ index.html              página, import map e aba "Dados e fontes"; número de v
                         arquivos de css/ e js/: aumente-o ao publicar uma mudança neles
 sources.en.html         a aba "Dados e fontes" em inglês (tradução da que está no index.html)
 favicon.svg             ícone da aba do navegador
+og-image.png            imagem da pré-visualização do link (1200 × 630), feita por tools/og-card.html
 css/style.css           interface
 js/i18n.js              língua da página (?lang=en, botão "English"): tr() procura cada texto em en.js
 js/en.js                os textos da página em inglês, pela chave do texto em português
@@ -202,7 +203,8 @@ js/package.js           encapsulamento cerâmico e fios de ligação
 js/schematic.js         esquema elétrico 2D: símbolos, portas lógicas, roteamento dos nós
 js/main.js              cena 3D, câmera de mapa, voo, seleção de transistor/nó, busca, rótulos, minimapa
 data/                   masks.json, netlist.json, LICENSE-masks.txt (gerados pelo importador)
-tools/                  import-masks.ps1 + MaskImporter.cs
+tools/                  import-masks.ps1 + MaskImporter.cs; og-card.html, o cartão de pré-visualização
+                        do link (fotografado num navegador sem janela)
 vendor/three/           Three.js r160 (MIT)
 serve.ps1, iniciar.bat  servidor local (Windows)
 iniciar.sh              servidor local (Linux e macOS)

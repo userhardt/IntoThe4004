@@ -194,6 +194,7 @@ index.html              page, import map and "Data and sources" window; version 
                         the files in css/ and js/: raise it when publishing a change to them
 sources.en.html         the "Data and sources" window in English (translation of the one in index.html)
 favicon.svg             browser tab icon
+og-image.png            link preview image (1200 × 630), made by tools/og-card.html
 css/style.css           interface
 js/i18n.js              language of the page (?lang=en, "English" button): tr() looks up each text in en.js
 js/en.js                the texts of the page in English, keyed by the Portuguese text
@@ -203,7 +204,8 @@ js/package.js           ceramic package and bond wires
 js/schematic.js         2D circuit diagram: symbols, logic gates, routing of the nodes
 js/main.js              3D scene, map camera, flight, transistor/node selection, search, labels, minimap
 data/                   masks.json, netlist.json, LICENSE-masks.txt (made by the importer)
-tools/                  import-masks.ps1 + MaskImporter.cs
+tools/                  import-masks.ps1 + MaskImporter.cs; og-card.html, the link preview card
+                        (photographed in a headless browser)
 vendor/three/           Three.js r160 (MIT)
 serve.ps1, iniciar.bat  local server (Windows)
 iniciar.sh              local server (Linux and macOS)

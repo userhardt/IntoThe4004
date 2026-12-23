@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- Cartão de pré-visualização do link (og-image.png, 1200 × 630): o próprio aplicativo, sem os controles, ao lado
+     do título. Para fazer de novo, sirva o projeto e rode (Edge ou Chrome):
+       msedge --headless=new --window-size=1200,630 --virtual-time-budget=30000 ^
+              --screenshot=og-image.png http://localhost:8080/tools/og-card.html
+-->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Into the 4004 — cartão de pré-visualização</title>
+  <style>
+    html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #07090f; color: #e6e9f0;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+    iframe { position: absolute; left: 330px; top: 0; width: 870px; height: 630px; border: 0;
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 220px); mask-image: linear-gradient(to right, transparent, #000 220px); }
+    .txt { position: absolute; z-index: 1; left: 70px; top: 0; bottom: 0; width: 380px; display: flex; flex-direction: column; justify-content: center; }
+    .logo { width: 60px; height: 60px; margin-bottom: 24px; filter: drop-shadow(0 0 18px #e0bd5c55); }
+    h1 { margin: 0; font-size: 60px; font-weight: 650; letter-spacing: 0.5px; white-space: nowrap; }
+    p { margin: 14px 0 0; font-size: 27px; line-height: 1.35; color: #e0bd5c; }
+    .scale { margin-top: 34px; font-size: 19px; color: #8f97a8; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div class="txt">
+    <img class="logo" src="../favicon.svg" alt="">
+    <h1>Into the 4004</h1>
+    <p>Do encapsulamento<br>a cada transistor</p>
+    <div class="scale">Explorador 3D do Intel 4004 sobre as máscaras originais de fabricação</div>
+  </div>
+  <iframe id="app" src="../"></iframe>
+  <script>
+    // esconde a interface do aplicativo quando ele carrega: só o chip fica
+    const f = document.getElementById('app');
+    f.addEventListener('load', () => {
+      const s = f.contentDocument.createElement('style');
+      s.textContent = '#topbar, #left, #right, #schematic, #sources, #credits, #hud, #minimap, #help, #loading, #labels { display: none !important; }';
+      f.contentDocument.head.appendChild(s);
+    });
+  </script>
+</body>
+</html>
