@@ -136,6 +136,7 @@ mesmo circuito em 2D. A escala abaixo é a altura aproximada da área visível n
 - **Dados e fontes** (barra superior): origem de cada dado, licenças e créditos e bibliografia, como nas seções abaixo.
 - **English / Português** (barra superior): a outra língua, na mesma vista. Em telas estreitas o botão mostra só `EN` ou `PT`.
 - **Celular e telas estreitas** (até 760 px): o botão ☰ abre a navegação e as camadas, o painel de informação vira uma folha na parte de baixo (a seta a recolhe) e o minimapa e a ajuda saem da tela. A cena e o esquema ficam centrados na área livre entre a barra superior e a folha, e a vista inicial é enquadrada para a tela em pé. No 3D, um dedo move e dois dedos dão zoom e giram; no esquema, um dedo move e dois dedos dão zoom (pinça). Dois toques rápidos fazem o papel do duplo clique. No esquema, a folha recolhida continua recolhida ao selecionar outro símbolo (a faixa mostra o nome da seleção); no 3D, uma nova seleção a reabre.
+- **Janelas baixas** (notebook pequeno, celular deitado): até 700 px de altura, a legenda do esquema fica compacta; até 610 px, ela sai da tela; até 560 px, sai também o minimapa. Assim nada cobre o painel de informação.
 - Árvore de navegação, busca (`ULA`, `R7`, `ACC.0`, `pino 9`, `VDD`, `#1234`, `nó 56`; em inglês, `ALU`, `pin 9`, `node 56`), minimapa com a imagem real das máscaras, escala e altitude (medidas no topo da camada visível mais alta, no centro da tela) e link compartilhável (`#@x,y,dist,incl,azim&s=dev:700`, mais `?lang=en` para o inglês).
 
 ## Dados: máscaras e netlist extraída

@@ -156,6 +156,21 @@ body.sch #right { max-height: max(220px, calc(100% - 480px)); }
   #right { max-height: max(220px, calc(100% - 340px)); }
   body.sch #right { max-height: max(220px, calc(100% - 480px)); }
 }
+/* mais baixas ainda: a legenda do esquema encolhe e, quando nem assim cabe, some; o minimapa some depois.
+   Sem eles, o painel desce até perto do rodapé */
+@media (max-height: 700px) {
+  #schlegend { width: 300px; gap: 0 8px; padding: 6px 12px; font-size: 11px; line-height: 16px; }
+  #schlegend svg { width: 16px; height: 16px; }
+  body.sch #right { max-height: max(220px, calc(100% - 380px)); }
+}
+@media (max-height: 610px) {
+  #schlegend { display: none; }
+  body.sch #right { max-height: max(220px, calc(100% - 232px)); }
+}
+@media (max-height: 560px) {
+  #minimap { display: none; }
+  #right { max-height: max(220px, calc(100% - 232px)); }
+}
 #schhint { flex-basis: 100%; font-size: 12px; color: var(--muted); }
 #schhint[hidden] { display: none; }
 
@@ -165,7 +180,7 @@ body.sch #right { max-height: max(220px, calc(100% - 480px)); }
 #credits a { color: #7fc0ff; }
 #credits .author { margin-top: 7px; }
 /* sem espaço para o rodapé: o mesmo aviso fica em "Dados e fontes" → "Licenças e créditos" */
-@media (max-width: 900px) { #credits { display: none; } }
+@media (max-width: 900px), (max-height: 430px) { #credits { display: none; } }
 
 /* ---------- tela estreita (celular) ---------- */
 @media (max-width: 760px) {
