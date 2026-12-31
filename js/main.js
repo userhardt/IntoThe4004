@@ -1090,7 +1090,8 @@ function handleClick(fly) {
   }
 }
 window.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT') return;
+  // só a busca fica com as teclas: numa caixa ou no controle do exagero, que guardam o foco depois do clique, os atalhos valem
+  if (e.target.tagName === 'INPUT' && !['checkbox', 'range'].includes(e.target.type)) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+R, Ctrl+E, Ctrl+± ficam com o navegador
   if (e.key === 'e' || e.key === 'E') { setView(view === 'sch' ? '3d' : 'sch'); return; }
   if (view === 'sch') {

@@ -253,6 +253,29 @@ test('esquema: abre com E, muda com cada opção e seleciona no clique', async (
   await expect(page.locator('#info .kind')).toHaveText('Dispositivo #' + d.id);
 });
 
+test('os atalhos valem depois de marcar uma caixa ou mexer no exagero, mas não enquanto se digita na busca', async ({ page }) => {
+  await open(page);
+  const sheet = page.locator('#schematic');
+  await page.locator('#layers label', { hasText: 'Rótulos' }).click();
+  await page.keyboard.press('e');
+  await expect(sheet).toBeVisible();
+  await page.locator('#schPaper').click();
+  await page.keyboard.press('l');
+  await expect(page.locator('#schLevel .on')).toHaveText('Portas lógicas');
+  await page.keyboard.press('e');
+  await expect(sheet).toBeHidden();
+  await go(page, link(1500, 1500, 900, 'block:data'));
+  await page.locator('#exag').click();
+  await page.keyboard.press('r');
+  await selected(page, 'package');
+  // na busca, as mesmas letras são texto
+  await page.locator('#search').click();
+  await page.keyboard.type('ertl+-');
+  await expect(page.locator('#search')).toHaveValue('ertl+-');
+  await expect(sheet).toBeHidden();
+  await selected(page, 'package');
+});
+
 test('o link do esquema guarda o nível e a vizinhança', async ({ page }) => {
   await open(page, '/#@1500,1500,400,0.600,0.400&s=cell:10&v=logic&nb');
   await expect(page.locator('#schematic')).toBeVisible();
