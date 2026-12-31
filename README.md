@@ -293,7 +293,7 @@ aplicativo. O projeto só guarda, no próprio navegador, a língua escolhida.
 
 ## Licença
 
-Desenvolvido por Daniel Hardt Lima • Coautoria: Claude Opus 5.5  
+Desenvolvido por Daniel Hardt Lima • Coautoria: Claude Opus 5.6  
 <https://github.com/userhardt>
 
 O código e os textos originais deste projeto estão sob a **licença MIT** (`LICENSE.txt`). Ela não

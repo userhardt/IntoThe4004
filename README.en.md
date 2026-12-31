@@ -296,7 +296,7 @@ project itself only stores, in the browser, the chosen language.
 
 ## Licence
 
-Developed by Daniel Hardt Lima • Co-author: Claude Opus 5.5  
+Developed by Daniel Hardt Lima • Co-author: Claude Opus 5.6  
 <https://github.com/userhardt>
 
 The code and the original texts of this project are under the **MIT licence** (`LICENSE.txt`). It
