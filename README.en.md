@@ -202,6 +202,8 @@ manual (addresses, SRC, writes, CM-ROM, CM-RAM and SYNC). In the same simulation
 shown on the screen and every signal name are checked. The simulation is logical, with no timing or
 voltages. The messages of the test are in Portuguese.
 
+GitHub Actions runs this test on every push and pull request (`.github/workflows/testes.yml`).
+
 ## Accuracy
 
 **Real (from the masks):** all the geometry, all 2,308 devices, the 1,081 nodes connected to them
@@ -241,6 +243,7 @@ vendor/three/           Three.js r160 (MIT)
 serve.ps1, iniciar.bat  local server (Windows)
 iniciar.sh              local server (Linux and macOS)
 iniciar.command         double-click shortcut for macOS
+.github/workflows/      runs the test on GitHub Actions on every push
 LICENSE.txt             MIT licence of the code
 ```
 

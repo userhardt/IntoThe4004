@@ -200,6 +200,8 @@ instruções em programas ao acaso e é comparado, ciclo a ciclo, com um emulado
 MCS-4 (endereços, SRC, escritas, CM-ROM, CM-RAM e SYNC). Na mesma simulação, cada expressão lógica
 mostrada na tela e cada nome de sinal são conferidos. A simulação é lógica, sem tempos nem tensões.
 
+O GitHub Actions roda esse teste a cada envio e pull request (`.github/workflows/testes.yml`).
+
 ## Precisão
 
 **Real (das máscaras):** toda a geometria, todos os 2.308 dispositivos, os 1.081 nós ligados a eles
@@ -239,6 +241,7 @@ vendor/three/           Three.js r160 (MIT)
 serve.ps1, iniciar.bat  servidor local (Windows)
 iniciar.sh              servidor local (Linux e macOS)
 iniciar.command         atalho de dois cliques para o macOS
+.github/workflows/      roda o teste no GitHub Actions a cada envio
 LICENSE.txt             licença MIT do código
 ```
 

@@ -1,0 +1,26 @@
+# Testa os dados do chip a cada envio e pull request (tools/test.mjs): contagens, memórias, pads,
+# blocos, expressões lógicas e nomes de sinais, e compara a netlist simulada com um emulador do 4004
+# nas 46 instruções. Não abre a página num navegador.
+name: Testes
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Rodar os testes
+        run: node tools/test.mjs
