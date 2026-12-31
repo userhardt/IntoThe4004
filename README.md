@@ -200,7 +200,20 @@ instruções em programas ao acaso e é comparado, ciclo a ciclo, com um emulado
 MCS-4 (endereços, SRC, escritas, CM-ROM, CM-RAM e SYNC). Na mesma simulação, cada expressão lógica
 mostrada na tela e cada nome de sinal são conferidos. A simulação é lógica, sem tempos nem tensões.
 
-O GitHub Actions roda esse teste a cada envio e pull request (`.github/workflows/testes.yml`).
+A página tem os seus próprios testes, na pasta `tests/` ([Playwright](https://playwright.dev/), num Chromium sem
+janela e com WebGL por software). Eles conferem o carregamento e as mensagens de erro, a versão dos arquivos
+(`?v=`), o zoom do encapsulamento ao transistor, o clique, a árvore, a busca, o link da vista, o esquema elétrico,
+a versão em inglês (nenhum texto sem tradução), os painéis em vários tamanhos de janela e no celular, os gestos de
+toque e o desenho de cada camada. Qualquer erro de script ou mensagem de erro no console reprova o teste.
+
+```
+cd tests
+npm install
+npx playwright install chromium
+npx playwright test
+```
+
+O GitHub Actions roda os dois conjuntos a cada envio e pull request (`.github/workflows/testes.yml`).
 
 ## Precisão
 
@@ -241,7 +254,8 @@ vendor/three/           Three.js r160 (MIT)
 serve.ps1, iniciar.bat  servidor local (Windows)
 iniciar.sh              servidor local (Linux e macOS)
 iniciar.command         atalho de dois cliques para o macOS
-.github/workflows/      roda o teste no GitHub Actions a cada envio
+tests/                  testes da página num navegador (Playwright); não fazem parte do aplicativo
+.github/workflows/      roda os testes no GitHub Actions a cada envio
 LICENSE.txt             licença MIT do código
 ```
 

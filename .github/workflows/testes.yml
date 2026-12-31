@@ -1,6 +1,9 @@
-# Testa os dados do chip a cada envio e pull request (tools/test.mjs): contagens, memórias, pads,
-# blocos, expressões lógicas e nomes de sinais, e compara a netlist simulada com um emulador do 4004
-# nas 46 instruções. Não abre a página num navegador.
+# Testes a cada envio e pull request, em três máquinas ao mesmo tempo:
+# - chip: os dados e a lógica do 4004, sem navegador (tools/test.mjs);
+# - pagina: a página num Chromium sem janela: carregamento, navegação, busca, esquema, inglês, tamanhos de tela e
+#   celular (tests/pagina.spec.js);
+# - desenho: a cena 3D pintada, camada por camada (tests/desenho.spec.js). Fica à parte porque, sem placa de vídeo,
+#   pintar as máscaras ocupa o computador inteiro.
 name: Testes
 
 on:
@@ -24,3 +27,38 @@ jobs:
 
       - name: Rodar os testes
         run: node tools/test.mjs
+
+  navegador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false                 # uma parte que falha não interrompe a outra
+      matrix:
+        parte: [pagina, desenho]
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Instalar o Playwright
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Rodar os testes
+        run: npx playwright test --project=${{ matrix.parte }}
+
+      - name: Guardar o relatório (só se falhar)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: relatorio-playwright-${{ matrix.parte }}
+          path: |
+            tests/playwright-report/
+            tests/test-results/
+          retention-days: 14

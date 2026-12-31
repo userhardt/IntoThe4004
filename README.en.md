@@ -202,7 +202,20 @@ manual (addresses, SRC, writes, CM-ROM, CM-RAM and SYNC). In the same simulation
 shown on the screen and every signal name are checked. The simulation is logical, with no timing or
 voltages. The messages of the test are in Portuguese.
 
-GitHub Actions runs this test on every push and pull request (`.github/workflows/testes.yml`).
+The page has its own tests, in the `tests/` folder ([Playwright](https://playwright.dev/), in a headless Chromium
+with software WebGL). They check loading and the error messages, the version of the files (`?v=`), the zoom from
+the package to the transistor, clicking, the tree, the search, the link to the view, the circuit diagram, the
+English version (no untranslated text), the panels in several window sizes and on phones, the touch gestures and
+the drawing of each layer. Any script error or error message in the console fails the test.
+
+```
+cd tests
+npm install
+npx playwright install chromium
+npx playwright test
+```
+
+GitHub Actions runs both sets on every push and pull request (`.github/workflows/testes.yml`).
 
 ## Accuracy
 
@@ -243,7 +256,8 @@ vendor/three/           Three.js r160 (MIT)
 serve.ps1, iniciar.bat  local server (Windows)
 iniciar.sh              local server (Linux and macOS)
 iniciar.command         double-click shortcut for macOS
-.github/workflows/      runs the test on GitHub Actions on every push
+tests/                  tests of the page in a browser (Playwright); not part of the application
+.github/workflows/      runs the tests on GitHub Actions on every push
 LICENSE.txt             MIT licence of the code
 ```
 
