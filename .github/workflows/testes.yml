@@ -48,7 +48,7 @@ jobs:
       - name: Instalar o Playwright
         run: |
           npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps --only-shell chromium
 
       - name: Rodar os testes
         run: npx playwright test --project=${{ matrix.parte }}

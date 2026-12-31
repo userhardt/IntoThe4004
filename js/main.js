@@ -1282,6 +1282,12 @@ const topbar = document.getElementById('topbar');
 const layoutChanged = () => { updateViewOffset(); sch.insetsChanged(); };
 const setTop = () => { document.documentElement.style.setProperty('--top', `${topbar.offsetHeight + 12}px`); layoutChanged(); };
 new ResizeObserver(setTop).observe(topbar);
+// o tamanho do rodapé e o da legenda dependem da fonte de cada sistema: a barra de escala para antes do rodapé,
+// e o painel de informação, antes da legenda (0 quando estão escondidos)
+for (const [id, name, size] of [['credits', '--credits-w', 'offsetWidth'], ['schlegend', '--legend-h', 'offsetHeight']]) {
+  const el = document.getElementById(id);
+  new ResizeObserver(() => { document.documentElement.style.setProperty(name, `${el[size]}px`); }).observe(el);
+}
 new ResizeObserver(layoutChanged).observe(document.getElementById('right'));
 const setNav = (open) => { document.body.classList.toggle('navopen', open); };
 document.getElementById('navBtn').addEventListener('click', () => setNav(!document.body.classList.contains('navopen')));

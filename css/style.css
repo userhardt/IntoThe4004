@@ -94,9 +94,9 @@ body.infomin #infoBtn::before { content: '▴'; }
 #scalebar .bar { height: 6px; border: 2px solid #fff; border-top: 0; width: 100px; }
 #scalebar span { font-size: 12px; }
 #readout { font: 12px/1.4 Consolas, monospace; color: #cfd5e0; white-space: pre; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* o nome do bloco sob o cursor pode ser comprido: a barra para antes do rodapé (até 431 px, mais as margens) */
+/* o nome do bloco sob o cursor pode ser comprido: a barra para antes do rodapé (main.js mede a largura dele) */
 #scalebar { flex: none; }
-@media (min-width: 1041px) { #hud { max-width: calc(100vw - 755px); } }
+#hud { max-width: calc(100vw - 324px - var(--credits-w, 431px)); }
 #minimap { position: fixed; right: 12px; bottom: 156px; width: 240px; height: 180px; border-radius: 10px; border: 1px solid var(--line); background: #0d1018; z-index: 5; cursor: crosshair; }
 
 #help { position: fixed; right: 264px; bottom: 156px; z-index: 4; font-size: 11px; color: var(--muted);
@@ -150,21 +150,20 @@ body.infomin #infoBtn::before { content: '▴'; }
 #schlegend svg.wr circle { fill: #5f9dff; }
 
 body.sch #labels, body.sch #hud, body.sch #minimap, body.sch #help, body.sch #layersSec { display: none; }
-body.sch #right { max-height: max(220px, calc(100% - 480px)); }
+body.sch #right { max-height: max(220px, calc(100% - 220px - var(--legend-h, 260px))); }
 @media (max-width: 1100px) { #schbar { right: 314px; max-width: calc(100% - 606px); } #schlegend { display: none; } }
 /* telas baixas: minimapa menor, sem a ajuda, e o painel de informação nunca some */
 @media (max-height: 720px) {
   #minimap { width: 160px; height: 120px; }
   #help { display: none; }
   #right { max-height: max(220px, calc(100% - 340px)); }
-  body.sch #right { max-height: max(220px, calc(100% - 480px)); }
+  body.sch #right { max-height: max(220px, calc(100% - 220px - var(--legend-h, 260px))); }
 }
 /* mais baixas ainda: a legenda do esquema encolhe e, quando nem assim cabe, some; o minimapa some depois.
    Sem eles, o painel desce até perto do rodapé */
 @media (max-height: 700px) {
   #schlegend { width: 300px; gap: 0 8px; padding: 6px 12px; font-size: 11px; line-height: 16px; }
   #schlegend svg { width: 16px; height: 16px; }
-  body.sch #right { max-height: max(220px, calc(100% - 380px)); }
 }
 @media (max-height: 610px) {
   #schlegend { display: none; }
@@ -197,7 +196,7 @@ body.sch #right { max-height: max(220px, calc(100% - 480px)); }
   #right, body.sch #right { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 42vh; padding: 10px 12px; }
   body.infomin #right { max-height: 52px; overflow: hidden; }
   #infoBtn { display: inline-flex; }
-  #hud { left: 8px; top: var(--top, 100px); bottom: auto; gap: 10px; }
+  #hud { left: 8px; top: var(--top, 100px); bottom: auto; gap: 10px; max-width: none; }
   #minimap, #help, #schlegend { display: none; }
   /* barra do esquema compacta: sem o texto de ajuda, sobra altura para o desenho */
   #schbar { left: 8px; right: 8px; width: auto; max-width: none; top: calc(var(--top, 100px) - 2px); gap: 6px 10px; padding: 5px 8px; font-size: 12px; }

@@ -336,18 +336,20 @@ test('em inglês não sobra texto em português, e trocar de idioma mantém a vi
 test('em janelas de vários tamanhos, nenhum painel cobre outro', async ({ page }) => {
   await open(page);
   const bad = [];
-  for (const [w, h] of [[1920, 1080], [1600, 850], [1366, 768], [1280, 720], [1280, 700], [1280, 650], [1280, 610], [1280, 560], [1280, 480], [1101, 700], [1041, 700], [1024, 768], [901, 700]]) {
+  // a fonte muda com o sistema (Segoe UI só existe no Windows): com uma mais larga, tudo também tem de caber
+  for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) for (const [w, h] of [[1920, 1080], [1600, 850], [1366, 768], [1280, 720], [1280, 700], [1280, 650], [1280, 625], [1280, 610], [1280, 560], [1280, 480], [1101, 700], [1041, 700], [1024, 768], [901, 700]]) {
+    await page.evaluate((f) => (f ? document.documentElement.style.setProperty('--font', f) : 0), font);
     await page.setViewportSize({ width: w, height: h });
     // com o cursor sobre o bloco de nome mais comprido, a barra de escala fica na maior largura
     await go(page, link(758, 1568, 2500, 'chip'));
     await frames(page);
     await page.mouse.move(w / 2 - 1, h / 2 - 1); await page.mouse.move(w / 2, h / 2);
     await expect(page.locator('#readout')).toContainText('Sobre: Unidade de dados');
-    for (const c of await collisions(page)) bad.push(`${w} × ${h} com o cursor: ${c}`);
+    for (const c of await collisions(page)) bad.push(`${w} × ${h} com o cursor${font && ', fonte larga'}: ${c}`);
     for (const v of ['', '&v=sch', '&v=sch&nb']) {
       await go(page, link(1500, 1500, 900, 'block:timing', v));             // o painel mais comprido
       await frames(page);
-      for (const c of await collisions(page)) bad.push(`${w} × ${h}${v}: ${c}`);
+      for (const c of await collisions(page)) bad.push(`${w} × ${h}${v}${font && ', fonte larga'}: ${c}`);
     }
   }
   expect(bad).toEqual([]);
