@@ -5,7 +5,7 @@
 //      resistor de carga, capacitor de bootstrap), com VDD/VSS como
 //      símbolos de alimentação.
 //    - Portas lógicas: as portas reconhecidas (carga + transistores até
-//      VSS) viram NOT / NOR / AOI; o resto continua como transistor.
+//      VSS) viram NOT / NAND / NOR / AOI / OAI / TRI; o resto continua como transistor.
 //  Cada símbolo fica perto da sua posição física na pastilha (um passo de
 //  relaxação só afasta os que se sobrepõem) e os fios seguem a netlist:
 //  árvore geradora mínima de cada nó, com traçado ortogonal.
@@ -29,7 +29,31 @@ const THEMES = {
   },
 };
 const hexA = (hex, a) => { const v = parseInt(hex.slice(1), 16); return `rgba(${v >> 16},${(v >> 8) & 255},${v & 255},${a})`; };
-const letter = (i) => (i < 26 ? String.fromCharCode(65 + i) : `I${i}`);
+export const letter = (i) => (i < 26 ? String.fromCharCode(65 + i) : `I${i}`);
+
+// ------------------------------------------------------------------
+//  Função lógica de uma porta reconhecida: entradas (A, B, C…), expressão e nome. É o que a tela
+//  mostra, e tools/test.mjs compara a expressão com a simulação da netlist.
+// ------------------------------------------------------------------
+export function gateLogic({ devices: DEV, VDD, VSS }, c) {
+  // pull-up com porta acionada (bootstrap / driver): a porta dele também é uma entrada da célula
+  const pu = [...new Set(c.devices.map((id) => DEV[id]).filter((d) => (d.kind === 'pull-up' || d.kind === 'bootstrap') && d.gate !== VDD && d.gate !== VSS).map((d) => d.gate))];
+  const inputs = [];
+  const visit = (bs) => { for (const b of bs) { const n = DEV[b.id].gate; if (!inputs.includes(n)) inputs.push(n); if (b.next) visit(b.next); } };
+  visit(c.branches);
+  // ramos em paralelo somam (OU); transistores em série multiplicam (E)
+  const termsOf = (bs) => [...new Set(bs.map((b) => {
+    const g = letter(inputs.indexOf(DEV[b.id].gate));
+    if (!b.next) return g;
+    const t = termsOf(b.next);
+    return t.length === 1 ? `${g}·${t[0]}` : `${g}·(${t.join('+')})`;
+  }))];
+  const terms = termsOf(c.branches), tri = c.form === 'TRI';
+  // driver de três estados: não há expressão única, só o que leva a saída a cada lado
+  const puLetters = tri ? pu.map((n, j) => letter(inputs.length + j)) : [];
+  const expr = tri ? `${terms.join(' + ')} → VSS · ${puLetters.join(' + ')} → VDD` : c.form === 'NOT' ? `¬${terms[0]}` : `¬(${terms.join(' + ')})`;
+  return { cell: c, inputs, pu, puLetters, sym: c.form === 'OAI' ? 'aoi' : c.form.toLowerCase(), expr, name: /^N(OR|AND)$/.test(c.form) ? c.form + inputs.length : c.form };
+}
 
 export function createSchematic(M, api) {
   const { nets: NETS, devices: DEV, cells: CELLS, pads: PADS, VDD, VSS } = M;
@@ -37,36 +61,7 @@ export function createSchematic(M, api) {
   const HX = CHIP.dieW / 2, HZ = CHIP.dieH / 2;
   const midX = (r) => (r[0] + r[2]) / 2, midY = (r) => (r[1] + r[3]) / 2;
 
-  // ------------------------------------------------------------------
-  //  Função lógica de cada porta reconhecida
-  // ------------------------------------------------------------------
-  const LOGIC = CELLS.map((c) => {
-    const isLoad = (d) => d.kind === 'carga' || d.kind === 'pull-up';
-    const devs = c.devices.map((id) => DEV[id]);
-    const pd = devs.filter((d) => !isLoad(d));
-    // pull-up com porta acionada (bootstrap / driver): a porta dele também é uma entrada da célula
-    const pu = [...new Set(devs.filter((d) => d.kind === 'pull-up' && d.gate >= 0 && !isPower(d.gate)).map((d) => d.gate))];
-    const branches = [];
-    for (const d of pd) {
-      const tn = d.terms.map((t) => t.net);
-      if (!tn.includes(c.out)) continue;
-      const other = tn.find((n) => n !== c.out);
-      if (other === undefined || other === VSS) { branches.push({ top: d.gate, bottom: [] }); continue; }
-      const bottom = pd.filter((e) => e !== d && e.terms.some((t) => t.net === other) && e.terms.some((t) => t.net === VSS)).map((e) => e.gate);
-      branches.push({ top: d.gate, bottom });
-    }
-    const inputs = [];
-    const add = (n) => { if (n >= 0 && !inputs.includes(n)) inputs.push(n); };
-    for (const b of branches) { add(b.top); b.bottom.forEach(add); }
-    const L = (n) => (n < 0 ? '?' : letter(inputs.indexOf(n)));
-    const terms = [...new Set(branches.map((b) => (b.bottom.length === 0 ? L(b.top)
-      : b.bottom.length === 1 ? `${L(b.top)}·${L(b.bottom[0])}` : `${L(b.top)}·(${b.bottom.map(L).join('+')})`)))];
-    const simple = branches.every((b) => b.bottom.length === 0);
-    const sym = simple ? (inputs.length <= 1 ? 'not' : 'nor') : 'aoi';
-    const expr = simple && terms.length === 1 ? `¬${terms[0]}` : `¬(${terms.join(' + ')})`;
-    const name = sym === 'not' ? 'NOT' : sym === 'nor' ? `NOR${inputs.length}` : 'AOI';
-    return { cell: c, inputs, pu, sym, expr, name };
-  });
+  const LOGIC = CELLS.map((c) => gateLogic(M, c));
 
   // ------------------------------------------------------------------
   //  Itens (símbolos) e pinos
@@ -101,7 +96,7 @@ export function createSchematic(M, api) {
     it.pins.push({ it, net: c.out, dx: 2.6 * U, dy: 0, dir: 'R', role: 't' });
     if (lg.pu.length) {
       it.hh = H / 2 + 0.9 * U;
-      lg.pu.forEach((n, j) => it.pins.push({ it, net: n, dx: (j - (lg.pu.length - 1) / 2) * 1.2 * U - 0.3 * U, dy: -H / 2 - 0.9 * U, dir: 'U', role: 'g', pu: true }));
+      lg.pu.forEach((n, j) => it.pins.push({ it, net: n, dx: (j - (lg.pu.length - 1) / 2) * 1.2 * U - 0.3 * U, dy: -H / 2 - 0.9 * U, dir: 'U', role: 'g', pu: true, letter: lg.puLetters[j] }));
     }
     return it;
   }
@@ -420,13 +415,19 @@ export function createSchematic(M, api) {
         if (q.dir === 'L') { const yy = q.dy / U; mv(-2.6, yy); ln(sym === 'nor' ? backX(yy) : -1.6, yy); }
         else if (q.pu) { mv(q.dx / U, -h2); ln(q.dx / U, q.dy / U); }
       }
-      mv(1.5, 0); ln(2.6, 0); circ(1.25, 0, 0.25);
+      if (sym === 'tri') { mv(1.0, 0); ln(2.6, 0); } // sem a bolha: o driver não é uma função que inverte
+      else { mv(1.5, 0); ln(2.6, 0); circ(1.25, 0, 0.25); }
       if (sym === 'not') { mv(-1.6, -1.2); ln(1.0, 0); ln(-1.6, 1.2); p.closePath(); }
       else if (sym === 'nor') {
         mv(-1.6, -h2);
         p.quadraticCurveTo(x - 0.9 * U, y, x - 1.6 * U, y + h2 * U);
         p.quadraticCurveTo(x + 0.3 * U, y + h2 * U, x + 1.0 * U, y);
         p.quadraticCurveTo(x + 0.3 * U, y - h2 * U, x - 1.6 * U, y - h2 * U);
+      } else if (sym === 'nand') {
+        mv(-1.6, -h2); ln(-0.2, -h2);
+        p.quadraticCurveTo(x + 1.0 * U, y - h2 * U, x + 1.0 * U, y);
+        p.quadraticCurveTo(x + 1.0 * U, y + h2 * U, x - 0.2 * U, y + h2 * U);
+        ln(-1.6, h2); p.closePath();
       } else { mv(-1.6, -h2); ln(1.0, -h2); ln(1.0, h2); ln(-1.6, h2); p.closePath(); }
     } else {
       const s = PAD_S, q = it.pins[0], [ux, uy] = DIRV[q.dir];
@@ -530,7 +531,7 @@ export function createSchematic(M, api) {
       if (it) selItems.push(it);
       if (isPower(s.obj.net)) powNet = s.obj.net; else role(s.obj.net, 'n');
     } else if (s.type === 'block') hl.region = s.obj.rects;
-    else if (s.type === 'row') hl.region = [s.rect];
+    else if (s.type === 'row' || s.type === 'mark') hl.region = [s.rect];
     for (const n of [...hl.roles.keys()]) if (isPower(n)) hl.roles.delete(n);
 
     const related = new Set(selItems);
@@ -677,7 +678,7 @@ export function createSchematic(M, api) {
           ctx.translate(s[0] + 3, s[1] - 8);
           ctx.rotate(-Math.PI / 2);
           ctx.textAlign = 'left';
-          ctx.fillText(api.netName(t.net), 0, 0);
+          ctx.fillText(api.netShort(t.net), 0, 0);
           ctx.restore();
         }
       }
@@ -705,7 +706,7 @@ export function createSchematic(M, api) {
         const s = vis(q.x + ux * 1.5 * U, q.y + uy * 1.5 * U, 60);
         if (!s) continue;
         ctx.textAlign = ux < 0 ? 'right' : ux > 0 ? 'left' : 'center';
-        ctx.fillText(api.netName(q.net), s[0], s[1] + uy * 4);
+        ctx.fillText(api.netShort(q.net), s[0], s[1] + uy * 4);
       }
     }
     // alimentação
@@ -728,11 +729,11 @@ export function createSchematic(M, api) {
         if (it.t === 'cell') {
           ctx.font = '600 10.5px "Segoe UI", sans-serif'; ctx.fillStyle = T.muted; ctx.textAlign = 'center';
           ctx.fillText(it.lg.name, s[0] - 0.3 * U * k, s[1] - (it.hh + 0.6 * U) * k);
-          if (it.lg.sym === 'aoi' && (k > 1.4 || L.local)) { ctx.font = '10px Consolas, monospace'; ctx.fillStyle = T.text; ctx.fillText(it.lg.expr, s[0] - 0.3 * U * k, s[1] + (it.hh + 0.7 * U) * k); }
+          if ((it.lg.sym === 'aoi' || it.lg.sym === 'tri') && (k > 1.4 || L.local)) { ctx.font = '10px Consolas, monospace'; ctx.fillStyle = T.text; ctx.fillText(it.lg.expr, s[0] - 0.3 * U * k, s[1] + (it.hh + 0.7 * U) * k); }
           // letra de cada entrada junto do pino, para ler a expressão (A, B, C…) no desenho
           if (k > 2.2 || (L.local && 1.6 * U * k >= 10)) {
             ctx.font = '9.5px Consolas, monospace'; ctx.fillStyle = T.muted; ctx.textAlign = 'left';
-            for (const q of it.pins) if (q.letter) ctx.fillText(q.letter, s[0] + (q.dx / U + 0.95) * U * k, s[1] + q.dy * k);
+            for (const q of it.pins) if (q.letter) ctx.fillText(q.letter, s[0] + (q.dx + (q.pu ? 0.15 : 0.95) * U) * k, s[1] + (q.pu ? 0.6 * U - it.H / 2 : q.dy) * k);
           }
         } else if (k > 1.9) {
           ctx.font = '9.5px Consolas, monospace'; ctx.fillStyle = T.muted; ctx.textAlign = 'left';
@@ -750,7 +751,7 @@ export function createSchematic(M, api) {
           const [x, y] = stubPt(q), s = toScreen(x, y);
           const [ux, uy] = DIRV[q.dir];
           ctx.textAlign = ux < 0 ? 'right' : 'left';
-          ctx.fillText(api.netName(q.net), s[0] + (ux < 0 ? -3 : 3), s[1] + (uy ? uy * 7 : -6));
+          ctx.fillText(api.netShort(q.net), s[0] + (ux < 0 ? -3 : 3), s[1] + (uy ? uy * 7 : -6));
         }
       }
     }
@@ -817,7 +818,7 @@ export function createSchematic(M, api) {
       }
       if (it.t === 'cell') {
         const lg = it.lg;
-        return `<b>${lg.name}</b> <code>${lg.expr}</code><br>${lg.inputs.map((n, i) => `${letter(i)} = ${api.netName(n)}`).join(' · ')}<br>${tr('saída:')} ${api.netName(lg.cell.out)}`;
+        return `<b>${lg.name}</b> <code>${lg.expr}</code><br>${[...lg.inputs.map((n, i) => `${letter(i)} = ${api.netName(n)}`), ...lg.puLetters.map((l, j) => `${l} = ${api.netName(lg.pu[j])}`)].join(' · ')}<br>${tr('saída:')} ${api.netName(lg.cell.out)}`;
       }
       return `<b>Pad ${it.p.pin.n || ''} ${it.p.pin.name}</b><br>${api.netName(it.p.net)}`;
     }
@@ -953,7 +954,7 @@ export function createSchematic(M, api) {
       if (pins.length && !isPower(s.id)) { const e = netEdges(L, s.id); return [e.box[0] - m, e.box[1] - m, e.box[2] + m, e.box[3] + m]; }
       return [-HX, -HZ, HX, HZ];
     } else if (s.type === 'block') return s.obj.rect;
-    else if (s.type === 'row') return s.rect;
+    else if (s.type === 'row' || s.type === 'mark') return s.rect;
     else return [-HX - 60, -HZ - 60, HX + 60, HZ + 60];
     if (!its.length) return [-HX, -HZ, HX, HZ];
     const r = [1e9, 1e9, -1e9, -1e9];

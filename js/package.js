@@ -9,6 +9,9 @@ export function buildPackage() {
   const group = new THREE.Group();
   group.name = 'package';
   const ceramic = new THREE.MeshStandardMaterial({ color: 0xe9e3d6, roughness: 0.65, metalness: 0.0 });
+  // Dentro do poço chega menos luz. Sem essa diferença de tom, na vista inclinada só as bordas de trás
+  // e da esquerda aparecem (as outras somem no branco do topo), e o poço parece fora do centro.
+  const shaded = new THREE.MeshStandardMaterial({ color: 0x8f8878, roughness: 0.8, metalness: 0.0, envMapIntensity: 0.7 });
   const gold = new THREE.MeshStandardMaterial({ color: 0xd9aa45, roughness: 0.28, metalness: 1.0 });
   const pinMat = new THREE.MeshStandardMaterial({ color: 0xd2b25a, roughness: 0.3, metalness: 1.0 });
 
@@ -26,15 +29,22 @@ export function buildPackage() {
 
   box(ceramic, -OX, BOTTOM, -OZ, OX, FLOOR, OZ);
   // prateleira
-  box(ceramic, -SX, FLOOR, -SZ, SX, SHELF, -CZ);
-  box(ceramic, -SX, FLOOR, CZ, SX, SHELF, SZ);
-  box(ceramic, -SX, FLOOR, -CZ, -CX, SHELF, CZ);
-  box(ceramic, CX, FLOOR, -CZ, SX, SHELF, CZ);
+  box(shaded, -SX, FLOOR, -SZ, SX, SHELF, -CZ);
+  box(shaded, -SX, FLOOR, CZ, SX, SHELF, SZ);
+  box(shaded, -SX, FLOOR, -CZ, -CX, SHELF, CZ);
+  box(shaded, CX, FLOOR, -CZ, SX, SHELF, CZ);
+  box(shaded, -CX, FLOOR, -CZ, CX, FLOOR + 2, CZ);      // fundo
   // corpo superior
   box(ceramic, -OX, FLOOR, -OZ, -SX, TOP, OZ);
   box(ceramic, SX, FLOOR, -OZ, OX, TOP, OZ);
   box(ceramic, -SX, FLOOR, -OZ, SX, TOP, -SZ);
   box(ceramic, -SX, FLOOR, SZ, SX, TOP, OZ);
+  // aro dourado em volta da abertura, onde ficava a tampa (a do C4004 era dourada)
+  const RI = 90, RO = 400;                 // da borda da abertura até o lado de dentro e o de fora do aro
+  for (const s of [-1, 1]) {
+    box(gold, -SX - RO, TOP, Math.min(s * (SZ + RI), s * (SZ + RO)), SX + RO, TOP + 10, Math.max(s * (SZ + RI), s * (SZ + RO)));
+    box(gold, Math.min(s * (SX + RI), s * (SX + RO)), TOP, -SZ - RI, Math.max(s * (SX + RI), s * (SX + RO)), TOP + 10, SZ + RI);
+  }
   // pad dourado de fixação da pastilha
   box(gold, -2250, FLOOR, -1750, 2250, FLOOR + 5, 1750);
 

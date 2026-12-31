@@ -1,6 +1,7 @@
-﻿# Importa as máscaras originais do Intel 4004 publicadas em 4004.com e gera data/masks.json e data/netlist.json.
+﻿# Importa as máscaras do Intel 4004 publicadas em 4004.com e gera data/masks.json e data/netlist.json.
 # Uso: powershell -ExecutionPolicy Bypass -File tools\import-masks.ps1 [-Zip caminho\i400x_analyzer.zip]
-# Licença das máscaras: Intel Corporation, Creative Commons BY-NC-SA (uso não comercial, com atribuição).
+# Licenças: máscaras (c) Intel Corporation, licença Creative Commons de uso não comercial da própria Intel (data/LICENSE-masks.txt);
+# imagens e analisador de 4004.com e os dados gerados aqui: CC BY-NC-SA 3.0.
 param([string]$Zip = '')
 
 $ErrorActionPreference = 'Stop'

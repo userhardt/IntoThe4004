@@ -1,5 +1,5 @@
 // =====================================================================
-//  Importador das máscaras originais do Intel 4004 (4004.com / L. Kintli)
+//  Importador das máscaras do Intel 4004 (4004.com / L. Kintli)
 //
 //  Entrada : i4004-{diffusion,poly,metal,vias,contacts}.bmp (1 bit, 1968 x 2706)
 //  Saída   : data/masks.json (retângulos, binário em base64 por camada, com dono = nó ou transistor)
@@ -219,7 +219,7 @@ public static class MaskImporter {
 
         // netlist.json
         var js = new StringBuilder();
-        js.Append("{\"source\":\"Intel 4004 mask artwork, 4004.com (T. McNerney, L. Kintli); Intel Corporation, CC BY-NC-SA\",");
+        js.Append("{\"source\":\"4004 masks: (c) Intel Corporation, under Intel's non-commercial Creative Commons license (LICENSE-masks.txt); mask images and analyzer: 4004.com (T. McNerney, L. Kintli), CC BY-NC-SA 3.0; this derived netlist: CC BY-NC-SA 3.0\",");
         js.AppendFormat("\"width\":{0},\"height\":{1},\"umPerPx\":1.5,", RW, RH);
         js.Append("\"devices\":[");
         for (int t = 0; t < ng; t++) {

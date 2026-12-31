@@ -5,33 +5,75 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Into the 4004</title>
   <meta name="claude:search" content="Explorador 3D interativo do microprocessador Intel 4004, com zoom contínuo: começa no encapsulamento cerâmico DIP-16 e permite aproximar até a pastilha, os blocos funcionais, as portas lógicas e os transistores individuais. Mostra camadas de difusão, polissilício, contatos e alumínio em 3D, com árvore de navegação, busca, minimapa e painel de informações sobre cada elemento." />
-  <meta name="description" content="Explorador 3D com zoom contínuo do Intel 4004, construído sobre as máscaras originais de fabricação: do encapsulamento DIP-16 à pastilha, aos blocos funcionais, às portas lógicas e a cada um dos 2.308 transistores, com o esquema elétrico extraído das máscaras." />
+  <meta name="description" content="Explorador 3D com zoom contínuo do Intel 4004, por Daniel Hardt Lima (userhardt), construído sobre as máscaras digitalizadas do chip: do encapsulamento DIP-16 à pastilha, aos blocos funcionais, às portas lógicas e a cada um dos 2.308 dispositivos, com o esquema elétrico extraído das máscaras." />
+  <meta name="author" content="Daniel Hardt Lima (userhardt)" />
+  <meta name="keywords" content="Daniel Hardt Lima, userhardt, Into the 4004, Intel 4004, MCS-4, microprocessador, processador 3D, transistor, portas lógicas, máscaras de fabricação, história da computação, microprocessor, CPU, chip, reverse engineering, WebGL, three.js" />
+  <meta name="robots" content="max-image-preview:large" />
+  <link rel="alternate" hreflang="pt-BR" href="https://userhardt.github.io/IntoThe4004/" />
+  <link rel="alternate" hreflang="en" href="https://userhardt.github.io/IntoThe4004/?lang=en" />
+  <link rel="alternate" hreflang="x-default" href="https://userhardt.github.io/IntoThe4004/" />
+  <script>
+    // O endereço oficial de cada língua e, em inglês, o resumo. As duas saem deste mesmo arquivo; por isso o
+    // rel="canonical" é posto aqui, conforme o endereço, e não pode haver outro fixo no HTML.
+    (function () {
+      var en = /[?&]lang=en(&|$)/.test(location.search), l = document.createElement('link');
+      l.rel = 'canonical'; l.href = 'https://userhardt.github.io/IntoThe4004/' + (en ? '?lang=en' : ''); document.head.appendChild(l);
+      if (en) document.querySelector('meta[name="description"]').content = "3D explorer with continuous zoom of the Intel 4004, by Daniel Hardt Lima (userhardt), built on the scanned masks of the chip: from the DIP-16 package to the die, the functional blocks, the logic gates and each of the 2,308 devices, with the circuit diagram extracted from the masks.";
+    })();
+  </script>
   <meta name="theme-color" content="#07090f" />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="pt_BR" />
+  <meta property="og:locale:alternate" content="en_US" />
   <meta property="og:title" content="Into the 4004 — explorador 3D do processador Intel 4004" />
-  <meta property="og:description" content="Zoom contínuo do encapsulamento até cada transistor do primeiro microprocessador comercial, sobre as máscaras originais de fabricação." />
+  <meta property="og:description" content="Zoom contínuo do encapsulamento até cada transistor do primeiro microprocessador comercial, sobre as máscaras digitalizadas do chip." />
   <meta property="og:url" content="https://userhardt.github.io/IntoThe4004/" />
   <meta property="og:image" content="https://userhardt.github.io/IntoThe4004/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Encapsulamento cerâmico do Intel 4004 em 3D, com a pastilha à vista, ao lado do título Into the 4004" />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:creator" content="@userhardt" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Into the 4004",
+    "url": "https://userhardt.github.io/IntoThe4004/",
+    "image": "https://userhardt.github.io/IntoThe4004/og-image.png",
+    "description": "Explorador 3D com zoom contínuo do Intel 4004, por Daniel Hardt Lima (userhardt), construído sobre as máscaras digitalizadas do chip: do encapsulamento DIP-16 à pastilha, aos blocos funcionais, às portas lógicas e a cada um dos 2.308 dispositivos, com o esquema elétrico extraído das máscaras.",
+    "applicationCategory": "EducationalApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "JavaScript, WebGL",
+    "isAccessibleForFree": true,
+    "inLanguage": ["pt-BR", "en"],
+    "keywords": "Daniel Hardt Lima, userhardt, Intel 4004, MCS-4, microprocessador, processador 3D, transistor, portas lógicas, máscaras de fabricação, história da computação, microprocessor, CPU, chip, reverse engineering, WebGL, three.js",
+    "sameAs": "https://github.com/userhardt/IntoThe4004",
+    "author": {
+      "@type": "Person",
+      "name": "Daniel Hardt Lima",
+      "alternateName": "userhardt",
+      "url": "https://github.com/userhardt"
+    }
+  }
+  </script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <!-- Versão dos arquivos (?v=): o GitHub Pages deixa o navegador guardar cada arquivo por 10 min, e
        sem ela um visitante recente recebia o index.html novo com o CSS e os scripts antigos. Ao
-       publicar uma mudança em css/ ou js/, aumente o número aqui, no import map e no script de main.js. -->
-  <link rel="stylesheet" href="css/style.css?v=5" />
+       publicar uma mudança em css/, js/, data/ ou sources.en.html, aumente o número aqui, no import map e
+       no script de main.js (os dados e o sources.en.html usam a versão dos scripts que os leem). -->
+  <link rel="stylesheet" href="css/style.css?v=6" />
   <script type="importmap">
     { "imports": {
         "three": "./vendor/three/three.module.js",
         "three/addons/": "./vendor/three/addons/",
-        "./js/data4004.js": "./js/data4004.js?v=5",
-        "./js/masks.js": "./js/masks.js?v=5",
-        "./js/package.js": "./js/package.js?v=5",
-        "./js/schematic.js": "./js/schematic.js?v=5",
-        "./js/i18n.js": "./js/i18n.js?v=5",
-        "./js/en.js": "./js/en.js?v=5"
+        "./js/data4004.js": "./js/data4004.js?v=6",
+        "./js/masks.js": "./js/masks.js?v=6",
+        "./js/package.js": "./js/package.js?v=6",
+        "./js/schematic.js": "./js/schematic.js?v=6",
+        "./js/i18n.js": "./js/i18n.js?v=6",
+        "./js/en.js": "./js/en.js?v=6",
+        "./js/signals.js": "./js/signals.js?v=6"
     } }
   </script>
   <script>
@@ -97,7 +139,7 @@
       <svg viewBox="0 0 40 40"><path d="M2 20h9.5M15.5 11v18M19.2 9v6M19.2 17v6M19.2 25v6M19.2 13h8v-11M19.2 27h8v11" /><circle cx="13" cy="20" r="1.8" /></svg><span>Transistor pMOS (porta à esquerda)</span>
       <svg viewBox="0 0 40 40"><path d="M20 2v6l4.4 3.7-8.8 3.7 8.8 3.7-8.8 3.7 8.8 3.7-8.8 3.7 4.4 3.7v6" /></svg><span>Carga (porta em VDD)</span>
       <svg viewBox="0 0 40 40"><path d="M20 2v15.6M12 17.6h16M12 22.4h16M20 22.4V38" /></svg><span>Capacitor de bootstrap</span>
-      <svg viewBox="0 0 40 40"><path d="M7 30 L26 20 L7 10Z M2 20h5 M30 20h8" /><circle cx="28" cy="20" r="2" /></svg><span>NOT · NOR · AOI (nível lógico)</span>
+      <svg viewBox="0 0 40 40"><path d="M7 30 L26 20 L7 10Z M2 20h5 M30 20h8" /><circle cx="28" cy="20" r="2" /></svg><span>NOT · NAND · NOR · AOI · OAI · TRI (nível lógico)</span>
       <svg viewBox="0 0 40 40" class="pw"><path d="M20 30V14M12 14h16" /></svg><span>VDD (−15 V)</span>
       <svg viewBox="0 0 40 40" class="pw"><path d="M20 8v14M12 22h16M15 25h10M18 28h4" /></svg><span>VSS (pad "G")</span>
       <svg viewBox="0 0 40 40" class="fl"><path d="M8 20h17" /><circle cx="28" cy="20" r="3" /></svg><span>Sinal global (rótulo)</span>
@@ -145,19 +187,24 @@
       <h2 id="sourcesTitle">Dados e fontes · Into the 4004</h2>
       <h3>Origem dos dados</h3>
       <table><thead><tr><th>Dado</th><th>Origem</th><th>Como entrou no projeto</th><th>Onde é usado</th></tr></thead><tbody>
-      <tr><td>Máscaras de fabricação: 5 camadas (difusão, polissilício, alumínio, vias, contatos enterrados), 1968 × 2706 px, ~1,5 µm/px</td><td>Pacote <code>i400x_analyzer_20210324.zip</code> do analisador de Lajos Kintli, publicado em 4004.com (Tim McNerney, Lajos Kintli). Máscaras © Intel Corporation</td><td><code>tools/import-masks.ps1</code> baixa o pacote e lê os BMPs; <code>tools/MaskImporter.cs</code> converte em retângulos → <code>data/masks.json</code></td><td>Geometria 3D da pastilha, minimapa, seleção</td></tr>
-      <tr><td>Netlist (1.100 nós, 2.308 dispositivos)</td><td>Extraída por este projeto das mesmas máscaras</td><td><code>tools/MaskImporter.cs</code> → <code>data/netlist.json</code></td><td>Conectividade, portas lógicas, esquema elétrico</td></tr>
-      <tr><td>Contagem de referência: 1.807 transistores + 427 cargas + 66 capacitores + 8 ESD = 2.308</td><td>Netlist de Lajos Kintli, 4004.com</td><td>Comparada à mão com a extração</td><td>Só para validar a netlist extraída</td></tr>
+      <tr><td>Máscaras: 5 camadas (difusão, polissilício, alumínio, contatos, contatos enterrados), 1968 × 2706 px, escala estimada em 1,5 µm/px</td><td>Transparências de referência da Intel, digitalizadas e corrigidas pelo projeto 4004.com (correções: Tim McNerney e Fred Huettig), no pacote <code>i400x_analyzer_20210324.zip</code> do analisador de Lajos Kintli. Máscaras © Intel Corporation</td><td><code>tools/import-masks.ps1</code> baixa o pacote e lê os BMPs; <code>tools/MaskImporter.cs</code> converte em retângulos → <code>data/masks.json</code></td><td>Geometria 3D da pastilha, minimapa, seleção</td></tr>
+      <tr><td>Netlist (2.308 dispositivos, 1.081 nós ligados a eles)</td><td>Extraída por este projeto das mesmas máscaras</td><td><code>tools/MaskImporter.cs</code> → <code>data/netlist.json</code></td><td>Conectividade, portas lógicas, esquema elétrico</td></tr>
+      <tr><td>Contagem de referência: 1.807 transistores + 427 cargas + 66 capacitores + 8 ESD = 2.308</td><td>Netlist de Lajos Kintli, 4004.com</td><td>Escrita à mão em <code>js/data4004.js</code></td><td>Só para validar a netlist extraída (<code>tools/test.mjs</code>)</td></tr>
       <tr><td>Rótulos dos pads (T, C, S, G, φ1, φ2, D0–D3, R0–R3, RM, V)</td><td>Gravados no próprio metal das máscaras</td><td>Lidos nas máscaras</td><td>Identificação dos pads e dos nós de alimentação</td></tr>
-      <tr><td>Pinagem do DIP-16, sinais, estados A1…X3, 46 instruções, clock, alimentação, processo, projetistas</td><td>Wikipedia ("Intel 4004") e materiais de 4004.com</td><td>Escritos à mão em <code>js/data4004.js</code></td><td>Painel de informações, busca, rótulos</td></tr>
+      <tr><td>Pinagem do DIP-16, sinais, estados A1…X3, 46 instruções, clock, alimentação, processo, projetistas</td><td>Manual do MCS-4 da Intel (1974), Wikipedia ("Intel 4004") e materiais de 4004.com</td><td>Escritos à mão em <code>js/data4004.js</code></td><td>Painel de informações, busca, rótulos</td></tr>
       <tr><td>Posição dos registradores de índice</td><td>The Chip Letter ("The Strangeness of the Intel 4004")</td><td><code>js/data4004.js</code> (posição documentada)</td><td>Mapa de blocos</td></tr>
       <tr><td>Pilha de endereços (PC0–PC3 × 12 bits)</td><td>Estrutura regular nas máscaras, confirmada pelo esquemático de 4004.com</td><td><code>js/data4004.js</code> (identificada)</td><td>Mapa de blocos</td></tr>
-      <tr><td>Demais blocos funcionais</td><td>Inferidos pela posição relativa no esquemático de 4004.com e pela estrutura visível nas máscaras</td><td><code>js/data4004.js</code> (fronteira aproximada)</td><td>Mapa de blocos</td></tr>
+      <tr><td>Demais blocos funcionais</td><td>Inferidos pela posição relativa no esquemático de 4004.com e pela estrutura visível nas máscaras, conferidos pela simulação da netlist</td><td><code>js/data4004.js</code> (fronteira aproximada)</td><td>Mapa de blocos</td></tr>
       <tr><td>Encapsulamento DIP cerâmico e fios de ligação</td><td>Modelo ilustrativo com as dimensões padrão do DIP-16 (passo 2,54 mm, fileiras a 7,62 mm)</td><td><code>js/package.js</code></td><td>Cena 3D do encapsulamento</td></tr>
       <tr><td>Textos em português e em inglês</td><td>Escritos para este projeto</td><td><code>js/main.js</code>, <code>js/data4004.js</code>, <code>js/en.js</code>, <code>sources.en.html</code></td><td>A interface inteira</td></tr>
       </tbody></table>
-      <p><b>Interpretações deste projeto, sem fonte externa:</b> a classificação dos dispositivos pela conectividade (chaveamento, carga, pull-up, passagem, capacitor, ESD), o reconhecimento das portas lógicas e das suas expressões (NOT, NOR, AOI), o W/L estimado, as alturas aproximadas das camadas e o desenho do esquema elétrico.</p>
+      <p><b>Interpretações deste projeto, sem fonte externa:</b> a classificação dos dispositivos pela conectividade (chaveamento, passagem, carga, carga com bootstrap, pull-up, capacitor, ESD), o reconhecimento das portas lógicas e das suas expressões (NOT, NAND, NOR, AOI, OAI), os nomes dos sinais internos, a escala de 1,5 µm por pixel, o W/L estimado, as alturas das camadas e o desenho do esquema elétrico.</p>
+      <p><b>Outras contagens:</b> a Intel e a Wikipedia falam em 2.300 transistores e a <a href="https://en.wikichip.org/wiki/4004" target="_blank" rel="noopener">WikiChip</a>, em 2.250. As 2.308 daqui são todas as portas sobre difusão, inclusive as que servem de resistor de carga, capacitor ou proteção ESD; sem os 66 capacitores são 2.242.</p>
+      <p><b>Nomes de sinais:</b> 192 sinais internos (acumulador, registradores, linhas do decodificador…) têm nome em <code>js/signals.js</code>. Foram achados pela simulação da netlist, que executa programas ao acaso: cada nó com nome teve sempre o mesmo valor do sinal, ou sempre o contrário. <code>tools/test.mjs</code> repete a conferência.</p>
+      <p><b>Camadas:</b> as cinco máscaras dão o contorno de cada camada; o canal dos transistores é calculado delas. As alturas e espessuras são adotadas, não medidas, e as aberturas do vidro sobre os pads são supostas. O arquivo da máscara de contatos chama-se <code>vias</code> no pacote, e o de contatos enterrados, <code>contacts</code>.</p>
       <p><b>Software:</b> Three.js r160 (MIT), incluído em <code>vendor/three/</code>.</p>
+      <h3>Privacidade</h3>
+      <p>A página conta as visitas com o Cloudflare Web Analytics, um script carregado de <code>static.cloudflareinsights.com</code>. Segundo a <a href="https://blog.cloudflare.com/free-privacy-first-analytics-for-a-better-web/" target="_blank" rel="noopener">Cloudflare</a>, ele não usa cookies nem armazenamento local para isso. Bloqueá-lo não muda nada no aplicativo. O projeto só guarda, no próprio navegador, a língua escolhida.</p>
       <h3>Licenças e créditos</h3>
       <ul>
         <li>Máscaras do 4004: © Intel Corporation, <a href="data/LICENSE-masks.txt" target="_blank" rel="noopener">licença Creative Commons de uso não comercial</a>.</li>
@@ -167,7 +214,7 @@
         <li>Código: <a href="LICENSE.txt" target="_blank" rel="noopener">licença MIT</a>. Desenvolvido por <a href="https://github.com/userhardt" target="_blank" rel="noopener">Daniel Hardt Lima</a> • Coautoria: Claude Opus 5.5.</li>
       </ul>
       <h3>Bibliografia</h3>
-      <ul><li>McNerney, T.; Kintli, L. <i>Complete artwork, schematics and simulator for the Intel MCS-4 (4004 family)</i>. <i>The Intel 4004 Microprocessor</i>, 4004.com. <a href="https://www.4004.com/research/mcs4/" target="_blank" rel="noopener">https://www.4004.com/research/mcs4/</a> (licença <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noopener">CC BY-NC-SA 3.0</a>)</li><li>Intel Corporation. <i>License of Intel Corporation's 4004 microprocessor historical material</i> (licença Creative Commons de uso não comercial). Cópia em <code>data/LICENSE-masks.txt</code>.</li><li>Wikipedia. <i>Intel 4004</i>. <a href="https://en.wikipedia.org/wiki/Intel_4004" target="_blank" rel="noopener">https://en.wikipedia.org/wiki/Intel_4004</a></li><li>The Chip Letter. <i>The Strangeness of the Intel 4004</i>. <a href="https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004" target="_blank" rel="noopener">https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004</a></li></ul>
+      <ul><li>McNerney, T.; Kintli, L. <i>Complete artwork, schematics and simulator for the Intel MCS-4 (4004 family)</i>. <i>The Intel 4004 Microprocessor</i>, 4004.com. <a href="https://www.4004.com/research/mcs4/" target="_blank" rel="noopener">https://www.4004.com/research/mcs4/</a> (licença <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noopener">CC BY-NC-SA 3.0</a>). Pacote usado: o de 24/03/2021, que era o do link da página na consulta feita por este projeto; o site anunciou um relançamento em 15/11/2022.</li><li>Intel Corporation. <i>License of Intel Corporation's 4004 microprocessor historical material</i> (licença Creative Commons de uso não comercial). Mesmo texto, convertido para UTF-8, em <code>data/LICENSE-masks.txt</code>.</li><li>Intel Corporation. <i>MCS-4</i> (manual do usuário do conjunto MCS-4). 1974. Pinagem na figura 3, foto da pastilha com os nomes dos pinos, ciclo de instrução e linhas de comando nas seções II e III. <a href="https://deramp.com/downloads/mfe_archive/011-Other%20Computers%20and%20Boards/Intel/MCS-4/MCS-4_Manual.pdf" target="_blank" rel="noopener">deramp.com (PDF, 21 MB)</a></li><li>Wikipedia. <i>Intel 4004</i>. <a href="https://en.wikipedia.org/wiki/Intel_4004" target="_blank" rel="noopener">https://en.wikipedia.org/wiki/Intel_4004</a></li><li>The Chip Letter. <i>The Strangeness of the Intel 4004</i>. <a href="https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004" target="_blank" rel="noopener">https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004</a></li></ul>
     </div>
   </div><!-- /sources -->
 
@@ -187,8 +234,9 @@
   </div>
   <canvas id="minimap" width="240" height="180" title="Clique para voar até o ponto"></canvas>
 
-  <div id="help">
-    <b>Controles</b>
+  <details id="help">
+    <summary>Controles</summary>
+    <div>
     <span>Arrastar (botão esq.)</span><i>mover</i>
     <span>Arrastar (botão dir.) / Ctrl+arrastar</span><i>girar / inclinar</i>
     <span>Roda do mouse</span><i>zoom no cursor</i>
@@ -198,10 +246,13 @@
     <span>Tecla R</span><i>vista inicial</i>
     <span>Tecla T</span><i>vista de cima</i>
     <span>Tecla E</span><i>esquema elétrico</i>
-  </div>
-  <div id="loading">Carregando as máscaras originais do 4004…</div>
+    </div>
+  </details>
+  <!-- aberta só onde não cobre o encapsulamento -->
+  <script>document.getElementById('help').open = innerWidth >= 1600 && innerHeight >= 850;</script>
+  <div id="loading">Carregando as máscaras do 4004…</div>
 
-  <script type="module" src="js/main.js?v=5" onerror="showLoadError(EN ? 'The application scripts could not be loaded. Check the connection and reload the page.' : 'Não foi possível carregar os scripts do aplicativo. Verifique a conexão e recarregue a página.')"></script>
+  <script type="module" src="js/main.js?v=6" onerror="showLoadError(EN ? 'The application scripts could not be loaded. Check the connection and reload the page.' : 'Não foi possível carregar os scripts do aplicativo. Verifique a conexão e recarregue a página.')"></script>
   <script id="sourcesJs">
     (() => {
       const box = document.getElementById('sources');

@@ -46,7 +46,7 @@ if (en) {
   btn.innerHTML = '<span class="long">Português</span><span class="short">PT</span>';
   btn.title = 'Esta página em português';
   // "Dados e fontes" é uma página de texto à parte, traduzida em sources.en.html
-  fetch('sources.en.html?v=5').then((r) => (r.ok ? r.text() : Promise.reject(r.status))).then((html) => {
+  fetch(`sources.en.html${new URL(import.meta.url).search}`).then((r) => (r.ok ? r.text() : Promise.reject(r.status))).then((html) => {
     const box = document.querySelector('#sources .sbox');
     while (box.lastElementChild.tagName !== 'H2') box.lastElementChild.remove();
     box.insertAdjacentHTML('beforeend', html);
