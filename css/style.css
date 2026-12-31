@@ -93,7 +93,10 @@ body.infomin #infoBtn::before { content: '▴'; }
   padding: 7px 11px; background: rgba(8, 10, 16, 0.74); border: 1px solid var(--line); border-radius: 8px; backdrop-filter: blur(6px); }
 #scalebar .bar { height: 6px; border: 2px solid #fff; border-top: 0; width: 100px; }
 #scalebar span { font-size: 12px; }
-#readout { font: 12px/1.4 Consolas, monospace; color: #cfd5e0; white-space: pre; }
+#readout { font: 12px/1.4 Consolas, monospace; color: #cfd5e0; white-space: pre; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* o nome do bloco sob o cursor pode ser comprido: a barra para antes do rodapé (até 431 px, mais as margens) */
+#scalebar { flex: none; }
+@media (min-width: 1041px) { #hud { max-width: calc(100vw - 755px); } }
 #minimap { position: fixed; right: 12px; bottom: 156px; width: 240px; height: 180px; border-radius: 10px; border: 1px solid var(--line); background: #0d1018; z-index: 5; cursor: crosshair; }
 
 #help { position: fixed; right: 264px; bottom: 156px; z-index: 4; font-size: 11px; color: var(--muted);
@@ -180,7 +183,7 @@ body.sch #right { max-height: max(220px, calc(100% - 480px)); }
 #credits a { color: #7fc0ff; }
 #credits .author { margin-top: 7px; }
 /* sem espaço para o rodapé: o mesmo aviso fica em "Dados e fontes" → "Licenças e créditos" */
-@media (max-width: 900px), (max-height: 430px) { #credits { display: none; } }
+@media (max-width: 1040px), (max-height: 430px) { #credits { display: none; } }
 
 /* ---------- tela estreita (celular) ---------- */
 @media (max-width: 760px) {

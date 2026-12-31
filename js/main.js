@@ -28,7 +28,8 @@ function fail(msg, err) { window.showLoadError?.(msg); throw err ?? new Error(ms
 
 let M;
 try {
-  M = await loadMasks((bytes) => { loadingEl.textContent = tr`Carregando as máscaras do 4004… ${decimal((bytes / 1048576).toFixed(1))} MB`; });
+  // se um dos arquivos falhar, o outro ainda pode estar chegando: a contagem não apaga a mensagem de erro
+  M = await loadMasks((bytes) => { if (!window.loadErrorShown) loadingEl.textContent = tr`Carregando as máscaras do 4004… ${decimal((bytes / 1048576).toFixed(1))} MB`; });
 } catch (err) {
   fail(tr`Não foi possível carregar as máscaras do 4004 (${err.message}). Verifique a conexão e recarregue a página.`, err);
 }
@@ -113,7 +114,18 @@ controls.screenSpacePanning = false;
 // A cena 3D só é redesenhada quando algo muda (câmera, voo, cursor, seleção, camadas).
 let dirty = true;
 const redraw = () => { dirty = true; };
-controls.addEventListener('change', redraw);
+// O OrbitControls do r160 divide e multiplica o alvo pelo próprio comprimento a cada quadro. Em alguns lugares o
+// arredondamento move o alvo 2e-13 µm por quadro, para sempre, e cada passo dispara 'change': a cena seria
+// redesenhada sem parar e o link da vista, que espera a câmera parar, nunca seria gravado. 'moved' só avisa
+// movimentos de verdade.
+const seen = { target: new THREE.Vector3(Infinity), position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+controls.addEventListener('change', () => {
+  if (seen.target.distanceToSquared(controls.target) < 1e-8 && seen.position.distanceToSquared(camera.position) < 1e-8
+    && 1 - Math.abs(seen.quaternion.dot(camera.quaternion)) < 1e-12) return;
+  seen.target.copy(controls.target); seen.position.copy(camera.position); seen.quaternion.copy(camera.quaternion);
+  controls.dispatchEvent({ type: 'moved' });
+});
+controls.addEventListener('moved', redraw);
 const HOME = { target: new THREE.Vector3(0, 0, 0), dist: 34000, polar: 0.92, azim: 0.42 };
 function placeCamera(target, dist, polar, azim) {
   controls.target.copy(target);
@@ -1257,7 +1269,7 @@ function writeHash() {
     try { history.replaceState(null, '', h); } catch { /* frame sem histórico */ }
   }, 400);
 }
-controls.addEventListener('change', writeHash);
+controls.addEventListener('moved', writeHash);
 window.addEventListener('hashchange', readHash);
 
 // ---------------------------------------------------------------------
