@@ -63,18 +63,18 @@
        sem ela um visitante recente recebia o index.html novo com o CSS e os scripts antigos. Ao
        publicar uma mudança em css/, js/, data/ ou sources.en.html, aumente o número aqui, no import map e
        no script de main.js (os dados e o sources.en.html usam a versão dos scripts que os leem). -->
-  <link rel="stylesheet" href="css/style.css?v=11" />
+  <link rel="stylesheet" href="css/style.css?v=12" />
   <script type="importmap">
     { "imports": {
         "three": "./vendor/three/three.module.js",
         "three/addons/": "./vendor/three/addons/",
-        "./js/data4004.js": "./js/data4004.js?v=11",
-        "./js/masks.js": "./js/masks.js?v=11",
-        "./js/package.js": "./js/package.js?v=11",
-        "./js/schematic.js": "./js/schematic.js?v=11",
-        "./js/i18n.js": "./js/i18n.js?v=11",
-        "./js/en.js": "./js/en.js?v=11",
-        "./js/signals.js": "./js/signals.js?v=11"
+        "./js/data4004.js": "./js/data4004.js?v=12",
+        "./js/masks.js": "./js/masks.js?v=12",
+        "./js/package.js": "./js/package.js?v=12",
+        "./js/schematic.js": "./js/schematic.js?v=12",
+        "./js/i18n.js": "./js/i18n.js?v=12",
+        "./js/en.js": "./js/en.js?v=12",
+        "./js/signals.js": "./js/signals.js?v=12"
     } }
   </script>
   <script>
@@ -212,7 +212,7 @@
         <li>Imagens e analisador: T. McNerney e L. Kintli, <a href="https://www.4004.com/research/mcs4/" target="_blank" rel="noopener">4004.com</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noopener">CC BY-NC-SA 3.0</a>.</li>
         <li>Dados derivados (<code>data/masks.json</code>, <code>data/netlist.json</code>): CC BY-NC-SA 3.0.</li>
         <li>Projeto independente, sem fins comerciais, não afiliado nem endossado pela Intel. "Intel" é marca da Intel Corporation.</li>
-        <li>Código: <a href="LICENSE.txt" target="_blank" rel="noopener">licença MIT</a>. Desenvolvido por <a href="https://github.com/userhardt" target="_blank" rel="noopener">Daniel Hardt Lima</a> • Coautoria: Claude Opus 5.6.</li>
+        <li>Código: <a href="LICENSE.txt" target="_blank" rel="noopener">licença MIT</a>. Desenvolvido por <a href="https://userhardt.github.io/" target="_blank" rel="author noopener">Daniel Hardt Lima</a> • Coautoria: Claude Opus 5.6.</li>
       </ul>
       <h3>Bibliografia</h3>
       <ul><li>McNerney, T.; Kintli, L. <i>Complete artwork, schematics and simulator for the Intel MCS-4 (4004 family)</i>. <i>The Intel 4004 Microprocessor</i>, 4004.com. <a href="https://www.4004.com/research/mcs4/" target="_blank" rel="noopener">https://www.4004.com/research/mcs4/</a> (licença <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noopener">CC BY-NC-SA 3.0</a>). Pacote usado: o de 24/03/2021, que era o do link da página na consulta feita por este projeto; o site anunciou um relançamento em 15/11/2022.</li><li>Intel Corporation. <i>License of Intel Corporation's 4004 microprocessor historical material</i> (licença Creative Commons de uso não comercial). Mesmo texto, convertido para UTF-8, em <code>data/LICENSE-masks.txt</code>.</li><li>Intel Corporation. <i>MCS-4</i> (manual do usuário do conjunto MCS-4). 1974. Pinagem na figura 3, foto da pastilha com os nomes dos pinos, ciclo de instrução e linhas de comando nas seções II e III. <a href="https://deramp.com/downloads/mfe_archive/011-Other%20Computers%20and%20Boards/Intel/MCS-4/MCS-4_Manual.pdf" target="_blank" rel="noopener">deramp.com (PDF, 21 MB)</a></li><li>Wikipedia. <i>Intel 4004</i>. <a href="https://en.wikipedia.org/wiki/Intel_4004" target="_blank" rel="noopener">https://en.wikipedia.org/wiki/Intel_4004</a></li><li>The Chip Letter. <i>The Strangeness of the Intel 4004</i>. <a href="https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004" target="_blank" rel="noopener">https://thechipletter.substack.com/p/the-strangeness-of-the-intel-4004</a></li></ul>
@@ -253,7 +253,7 @@
   <script>document.getElementById('help').open = innerWidth >= 1600 && innerHeight >= 850;</script>
   <div id="loading">Carregando as máscaras do 4004…</div>
 
-  <script type="module" src="js/main.js?v=11" onerror="showLoadError(EN ? 'The application scripts could not be loaded. Check the connection and reload the page.' : 'Não foi possível carregar os scripts do aplicativo. Verifique a conexão e recarregue a página.')"></script>
+  <script type="module" src="js/main.js?v=12" onerror="showLoadError(EN ? 'The application scripts could not be loaded. Check the connection and reload the page.' : 'Não foi possível carregar os scripts do aplicativo. Verifique a conexão e recarregue a página.')"></script>
   <script id="sourcesJs">
     (() => {
       const box = document.getElementById('sources');
